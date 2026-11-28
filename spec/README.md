@@ -2,6 +2,10 @@
 
 每个业务目标维护一份 Spec。同一个版本可以交接多个切片。本地工单引用对应版本和验收编号。
 
+## 个人订阅管理 0.4.0（规划）
+
+`0.3.0` 目标服务器实号验收发现：Google 将条款同意（TOS）绑定在 Antigravity 官方 CLI 的登录流程，看板自建 OAuth 流签发的令牌无法通过官方资格检查。老板 2026-11-28 决定将「导入官方 CLI 凭据」作为新增需求，先起 Spec 再拆票，不在 `0.3.0` 的 PR 内实施。[凭据导入规划 Spec](planned/google-credential-import.md)覆盖导入入口、校验与隔离、真实零值与失效提示，并以实号关页刷新验收补齐 `0.3.0` 待完成项。当前状态 `planned`，待确认后进入 `implement`。
+
 ## 个人订阅管理 0.3.0
 
 当前版本在个人订阅管理中加入 Google AI（Google One）。每张 Google 账号卡分别呈现 Gemini Apps 用量窗口、Antigravity 模型组额度和 Google One AI 积分余额。[统一 Spec](implement/subscription-management.md)沿用 AC-01 至 AC-09，并用 AC-10 至 AC-12 验证三项额度的来源与单位、逐项刷新与恢复、账号隔离和实号后台刷新。整版交付时，至少一项须在关页后成功自动更新，并在目标服务器用同一账号与 Google 官方结果核对。
