@@ -1,6 +1,6 @@
 ---
 name: implement-spec
-description: 在 DSH 中按依赖实施已确认 Spec，逐票复用 implement 流程，在一个 PR 交付。
+description: 在 Codex 中按依赖实施已确认 Spec，逐票复用 implement 流程，在一个 PR 交付。
 disable-model-invocation: true
 ---
 

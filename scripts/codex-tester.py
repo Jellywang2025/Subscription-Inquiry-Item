@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 DEFAULT_MODEL = "gpt-6.2-sol"
-DEFAULT_EFFORT = "high"
+DEFAULT_EFFORT = "ultra"
 DEFAULT_TIMEOUT_SECONDS = 900.0
 
 STATUS_BY_PHASE: dict[str, tuple[str, ...]] = {
@@ -36,7 +36,7 @@ STATUS_BY_PHASE: dict[str, tuple[str, ...]] = {
     "verify": ("PASS", "FAIL", "BLOCKED"),
 }
 
-ROLE_CONSTRAINTS = """你是 Codex 的契约测试和独立验收负责人。本次任务会显式指定 red 或 verify，\
+ROLE_CONSTRAINTS = """你是独立契约测试和验收负责人（codex-tester）。本次任务会显式指定 red 或 verify，\
 并给出已确认 Spec 的路径及版本、相关 AC-xx、工作树路径、预期提交和可用的验证命令。
 
 red 阶段
