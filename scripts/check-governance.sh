@@ -43,7 +43,7 @@ required_entries=(
     docs/README.md
     docs/agents/issue-tracker.md
     docs/agents/domain.md
-    docs/agents/dsh-codex-cli.md
+    docs/agents/tester-cli.md
     docs/agents/triage-labels.md
     docs/agents/open-code-review.md
     .agents/skills/README.md

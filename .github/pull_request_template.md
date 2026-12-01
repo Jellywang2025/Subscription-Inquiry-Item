@@ -1,6 +1,6 @@
 # <版本或主题>
 
-按[统一 Spec <版本>](spec/implement/<文件名>.md)（提交 `<sha>`）交付第 <N> 票。每票经 codex-tester red → DSH 实现自测 → OCR 审查 → 干净工作树 verify 独立验收，回执回填至[工单](.scratch/<版本>/issues/)。
+按[统一 Spec <版本>](spec/implement/<文件名>.md)（提交 `<sha>`）交付第 <N> 票。每票经 codex-tester（`gpt-6.2-sol` `ultra`）red → Codex（`gpt-6.2-sol` `xhigh`）实现自测 → OCR（DeepSeek Flash）审查 → 干净工作树 verify 独立验收，回执回填至[工单](.scratch/<版本>/issues/)。
 
 ## 工单进度
 

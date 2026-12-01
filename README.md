@@ -1,6 +1,6 @@
-# Codex × DSH 项目协作
+# Antigravity × Codex 项目协作
 
-Codex 会话和老板确认需求、验收条件与关键用例，将 Spec 写入两端共用的仓库。Codex 从已确认的 Spec 拆票，DSH 负责实现、自测和交付，并调用 `codex-tester` 按业务切片验证实现前的红灯和实现后的结果。
+Antigravity 会话和老板确认需求、验收条件与关键用例，将 Spec 写入两端共用的仓库。Antigravity 从已确认的 Spec 拆票，Codex 负责实现、自测和交付（一般使用 `gpt-6.2-sol` `xhigh`），并调用独立测试官 `codex-tester`（默认 `gpt-6.2-sol` `ultra`）按业务切片验证实现前的红灯和实现后的结果。
 
 - [协作入口](AGENTS.md)是两边开始工作的入口。
 - [规格与工单](spec/README.md)包含规格、切片状态和验收证据入口。
@@ -27,7 +27,7 @@ python scripts/codex-tester.py --ticket 2 --phase red `
   --work-dir <工作树> --expected-sha <基线SHA> --task-file <任务文件>
 ```
 
-脚本启动前核对 HEAD，调用实际 `codex exec --json --output-last-message`，并把原始日志和 JSON 回执写到仓库外带唯一 ID 的运行目录。成功、计划内 `BLOCKED`、非零退出、启动失败和超时都留档；业务状态只取回执首行，进程退出码单独记录。参数和回执字段见[测试智能体调用约定](docs/agents/dsh-codex-cli.md)。
+脚本启动前核对 HEAD，调用实际 `codex exec --json --output-last-message`（默认 `gpt-6.2-sol` `ultra`），并把原始日志和 JSON 回执写到仓库外带唯一 ID 的运行目录。成功、计划内 `BLOCKED`、非零退出、启动失败和超时都留档；业务状态只取回执首行，进程退出码单独记录。参数和回执字段见[测试智能体调用约定](docs/agents/tester-cli.md)。
 
 ## 个人订阅额度看板
 

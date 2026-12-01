@@ -1,6 +1,6 @@
 # 测试约定
 
-Spec 写定验收条件和关键用例。DSH 调用独立的 [`codex-tester`](../docs/agents/dsh-codex-cli.md) 编写契约测试和验收，DSH 负责实现侧测试、自测和返修。
+Spec 写定验收条件和关键用例。Codex 调用独立的 [`codex-tester`](../docs/agents/tester-cli.md)（默认 `gpt-6.2-sol` `ultra`）编写契约测试和验收，Codex（一般使用 `gpt-6.2-sol` `xhigh`）负责实现侧测试、自测和返修。
 
 - 契约用例关联 `AC-xx`，从 Spec 约定的公开入口验证输出、错误和状态变化。入口相同时，复用参数化数据、共享夹具和运行器。人工复检按 Spec 执行。
 - 每个就绪切片从实现前基线执行 `red`。记录本片 AC、基线 SHA、用例命令、退出码和实际结果。目标行为缺失对应 `RED_READY`，行为已有对应 `ALREADY_PASSES`，环境、入口或规格妨碍验证对应 `BLOCKED`。

@@ -172,6 +172,8 @@ def test_exit_zero_pass_archives_receipt_and_visible_usage(
 
     assert receipt["status"] == "PASS"
     assert receipt["process_exit_code"] == 0
+    assert receipt["model"] == "gpt-6.2-sol"
+    assert receipt["effort"] == "ultra"
     assert receipt["session_id"] == "session-123"
     assert receipt["token_usage"] == {
         "input_tokens": 120,
@@ -241,6 +243,8 @@ def test_missing_tokens_are_null_not_omitted(
 
     assert receipt["status"] == "PASS"
     assert receipt["process_exit_code"] == 0
+    assert receipt["model"] == "gpt-6.2-sol"
+    assert receipt["effort"] == "ultra"
     assert receipt["session_id"] == "session-123"
     assert receipt["token_usage"] == {
         "input_tokens": None,
