@@ -1,11 +1,11 @@
 # 测试约定
 
-Spec 写定验收条件和关键用例。Codex 调用独立的 [`codex-tester`](../docs/agents/tester-cli.md)（默认 `gpt-6.2-sol` `ultra`）编写契约测试和验收，Codex（一般使用 `gpt-6.2-sol` `xhigh`）负责实现侧测试、自测和返修。
+Spec 写定验收条件和关键用例。Antigravity 父会话通过 [Orca 编排](../docs/agents/orchestration.md) 调度全新独立 worktree 的 `Codex`（`gpt-6.2-sol` `ultra`）子会话编写契约红灯、执行固定 SHA 独立验收及最终跨模块终审；`Codex` 编码子会话（常规 `gpt-6.2-sol` `xhigh`，架构难题升格 `ultra`）负责实现侧测试、自测、OCR 审查与返修。
 
 - 契约用例关联 `AC-xx`，从 Spec 约定的公开入口验证输出、错误和状态变化。入口相同时，复用参数化数据、共享夹具和运行器。人工复检按 Spec 执行。
-- 每个就绪切片从实现前基线执行 `red`。记录本片 AC、基线 SHA、用例命令、退出码和实际结果。目标行为缺失对应 `RED_READY`，行为已有对应 `ALREADY_PASSES`，环境、入口或规格妨碍验证对应 `BLOCKED`。
-- 实现完成后，`codex-tester` 在待验 SHA 的干净工作树用新会话执行 `verify`，独立复跑关键契约用例，记录 `PASS`、`FAIL` 或 `BLOCKED` 和实测证据。验收期间保持产品代码和契约测试原样。
-- 测试员入口 `scripts/codex-tester.py` 的归档回归用例在 `tests/impl/test_codex_tester.py`，覆盖退出 0 的 `PASS`、退出 0 的 `BLOCKED`、非零退出带证据、缺失 token、启动失败与超时。
+- **混合模式契约红灯**：有明确公开契约或界面行为的切片，从实现前基线由 `Codex ultra` 子会话编写契约测试并执行红灯检查，记录本片 AC、基线 SHA、用例命令、退出码和实际结果。目标行为缺失对应 `RED_READY`，行为已有对应 `ALREADY_PASSES`（附真实覆盖证据），环境、入口或规格妨碍验证对应 `BLOCKED`。
+- **独立验收与跨模块终审**：编码集成后，父会话在全新干净 worktree 拉起新的 `Codex ultra` 子会话，独立复跑关键契约用例与统一检查入口，记录 `PASS`、`FAIL` 或 `BLOCKED` 与实测证据；全部子票就绪后由 `Codex ultra` 对照原始需求、Spec 与完整集成 Diff 做跨模块整体意图终审。验收期间保持产品代码和契约测试原样。
+- **诚实回执与四分类**：所有子会话汇报必须如实区分 `pass` / `fail` / `skip` / `not-run`，不得把环境受限导致的未运行伪装成通过或代码缺陷；CI/门禁失败按 [Orca 编排规范](../docs/agents/orchestration.md) 归类为本次改动引起、基础设施临时抖动、仓库既有问题或外部阻塞。
 - 在待合入提交上先跑静态检查，再跑全量测试。首片确定技术栈后接入实际命令，Python 项目采用 `pyright` → `pytest` 的顺序。具体门禁和复验规则见[协作约定](../spec/governance/working-agreement.md)。
 
 ## 统一入口

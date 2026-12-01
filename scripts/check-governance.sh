@@ -43,13 +43,13 @@ required_entries=(
     docs/README.md
     docs/agents/issue-tracker.md
     docs/agents/domain.md
-    docs/agents/tester-cli.md
+    docs/agents/orchestration.md
     docs/agents/triage-labels.md
     docs/agents/open-code-review.md
     .agents/skills/README.md
     .agents/skills/implement/SKILL.md
+    .agents/skills/implement-spec/SKILL.md
     scripts/check-governance.sh
-    scripts/codex-tester.py
     scripts/test.ps1
 )
 
@@ -64,7 +64,11 @@ link_docs=(
     AGENTS.md
     README.md
     docs/README.md
+    docs/agents/orchestration.md
     docs/agents/open-code-review.md
+    .agents/skills/README.md
+    .agents/skills/implement/SKILL.md
+    .agents/skills/implement-spec/SKILL.md
     spec/README.md
     spec/governance/working-agreement.md
     tests/README.md
