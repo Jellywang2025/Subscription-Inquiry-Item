@@ -37,4 +37,4 @@
 
 ## 交付回执
 
-- 待 `Codex ultra` 契约红灯启动。
+- **红灯**：基线 `f2abc30`（子会话 `t01-red-noauth`，`Codex ultra`），结论 **`RED_READY`**。新增 `tests/contract/test_local_noauth_security.py`（`pyright` 退出 0；隔离 `pytest` 退出 1，32 fail / 0 pass / 0 skip / 0 error，全部按预期因 `/login` 302 门禁与缺失 403 跨站拦截而失败）。已确认未改动任何生产文件与既有测试。
