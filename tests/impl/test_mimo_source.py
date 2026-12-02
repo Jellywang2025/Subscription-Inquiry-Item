@@ -11,7 +11,7 @@ from typing import Any
 from urllib.request import ProxyHandler, Request, build_opener
 
 import pytest
-from conftest import admin_password_configured, free_port, login_headers, serve_in_thread
+from conftest import free_port, serve_in_thread
 
 from quota_dashboard.server import create_server
 from quota_dashboard.sources import mimo
@@ -60,18 +60,13 @@ def balance_stub(reply: dict[str, Any]) -> Iterator[tuple[str, list[tuple[str, s
 
 @contextmanager
 def serving_dashboard() -> Iterator[int]:
-    """起一个配置了管理员口令的看板服务，返回端口。"""
-    with admin_password_configured():
-        httpd = create_server(free_port())
-        with httpd, serve_in_thread(httpd):
-            yield int(httpd.server_address[1])
+    httpd = create_server(free_port())
+    with httpd, serve_in_thread(httpd):
+        yield int(httpd.server_address[1])
 
 
 def api_request(port: int, path: str) -> Request:
-    """带管理员会话的 API 请求。"""
-    return Request(
-        f"http://127.0.0.1:{port}{path}", headers=login_headers(port)
-    )
+    return Request(f"http://127.0.0.1:{port}{path}")
 
 
 def test_settings_from_env_prefers_injection(monkeypatch: pytest.MonkeyPatch) -> None:

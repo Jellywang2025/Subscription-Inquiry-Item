@@ -12,7 +12,7 @@ from deepseek_source import BalanceReply, DeepSeekSource, serve_deepseek
 from mimo_source import serve_mimo
 from test_deepseek_balance import Browser, CNY, money, open_chrome, run_dashboard
 from test_mimo_balance import official_balance
-from test_subscription_admin_entry import ADMIN_PASSWORD, OVERVIEW, SETTINGS, observe, open_entry, sign_in, wait_for
+from test_subscription_admin_entry import OVERVIEW, SETTINGS, observe, open_entry, wait_for
 from test_subscription_codex_device_login import refresh_now
 from test_subscription_deepseek_account import (
     ACCOUNT_NAME, CARD, SEARCH, SECRET, add_account as add_deepseek, edit_account, reply, resize, submit, type_into, view,
@@ -44,7 +44,7 @@ def session(tmp_path: Path) -> Iterator[Session]:
         serve_mimo({ORIGINAL_SK: ("original", official_balance(over_frozen=False))}) as mimo,
         run_dashboard(
             deepseek, tmp_path,
-            QUOTA_STATE_FILE=str(tmp_path / "state.json"), QUOTA_ADMIN_PASSWORD=ADMIN_PASSWORD,
+            QUOTA_STATE_FILE=str(tmp_path / "state.json"),
             DEEPSEEK_API_KEY="", MIMO_API_KEY="", QUOTA_CODEX_ACCESS_TOKEN="",
             QUOTA_CODEX_BASE_URL="http://127.0.0.1:1", QUOTA_MIMO_BASE_URL=mimo.base_url,
             CODEX_HOME=str(tmp_path / "codex-home"),
@@ -52,7 +52,7 @@ def session(tmp_path: Path) -> Iterator[Session]:
         open_chrome(tmp_path) as browser,
     ):
         resize(browser, 1920, 1080)
-        sign_in(browser, origin, OVERVIEW)
+        open_entry(browser, origin, OVERVIEW)
         yield browser, origin, deepseek, replies
 
 
@@ -145,7 +145,7 @@ def test_ac03_filters_use_current_account_name(session: Session, page: str) -> N
 
 
 @PAGES
-def test_ac01_ac03_bookmark_reopens_with_latest_results(session: Session, tmp_path: Path, page: str) -> None:
+def test_ac03_bookmark_reopens_with_latest_results(session: Session, tmp_path: Path, page: str) -> None:
     browser, origin, deepseek, replies = session
     add_subscriptions(browser, deepseek)
     view(browser, OVERVIEW)
@@ -179,19 +179,19 @@ def test_ac01_ac03_bookmark_reopens_with_latest_results(session: Session, tmp_pa
     home_document = observe(browser, "performance.timeOrigin")
     open_entry(browser, bookmark)
     expect_view(browser, page, "DeepSeek", TARGET, [TARGET])
-    assert observe(browser, "performance.timeOrigin") != home_document, "应在已登录浏览器重新加载书签文档"
+    assert observe(browser, "performance.timeOrigin") != home_document, "应在当前浏览器重新加载书签文档"
     expect_account_text(browser, page, fresh_result, replaced=replaced_result)
 
     open_entry(browser, origin)
     expect_view(browser, OVERVIEW, "全部平台", "", ALL_NAMES)
     assert not urlsplit(str(observe(browser, "location.href"))).query, "直接打开首页应使用无查询参数的网址"
 
-    new_profile = tmp_path / "signed-out"
+    new_profile = tmp_path / "fresh-profile"
     new_profile.mkdir()
-    with open_chrome(new_profile) as signed_out:
-        sign_in(signed_out, bookmark, page)
-        expect_view(signed_out, page, "DeepSeek", TARGET, [TARGET])
-        expect_account_text(signed_out, page, fresh_result, replaced=replaced_result)
+    with open_chrome(new_profile) as fresh_browser:
+        open_entry(fresh_browser, bookmark, page)
+        expect_view(fresh_browser, page, "DeepSeek", TARGET, [TARGET])
+        expect_account_text(fresh_browser, page, fresh_result, replaced=replaced_result)
 
 
 @PAGES

@@ -13,6 +13,7 @@ from .sources.http import describe_query_error
 
 __all__ = [
     "ROUTES",
+    "SOURCE_QUERY_ROUTES",
     "POST_ROUTES",
     "serve_accounts",
     "serve_account_create",
@@ -317,10 +318,14 @@ def serve_refresh_interval(handler: BaseHTTPRequestHandler) -> None:
     _send_json(handler, 200, {"status": "ok", "refresh_interval_minutes": minutes})
 
 
-ROUTES: dict[str, Callable[[BaseHTTPRequestHandler], None]] = {
+SOURCE_QUERY_ROUTES: dict[str, Callable[[BaseHTTPRequestHandler], None]] = {
     "/api/sources/deepseek/balance": serve_deepseek_balance,
     "/api/sources/mimo/balance": serve_mimo_balance,
     "/api/sources/codex/balance": serve_codex_usage,
+}
+
+ROUTES: dict[str, Callable[[BaseHTTPRequestHandler], None]] = {
+    **SOURCE_QUERY_ROUTES,
     "/api/accounts": serve_accounts,
     "/api/settings": serve_settings,
 }

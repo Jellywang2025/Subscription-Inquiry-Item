@@ -1,38 +1,17 @@
 """08 票实现侧测试：后台刷新调度器、间隔存储与设置 API。"""
 from __future__ import annotations
 
-import http.client
 import json
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
-from urllib.parse import urlencode
 
 import pytest
-from conftest import free_port, login_headers, serve_in_thread
+from conftest import free_port, serve_in_thread
 
 from quota_dashboard import scheduler, storage
 from quota_dashboard.server import create_server
-
-ADMIN_PASSWORD = "impl-scheduler-password"
-
-
-@contextmanager
-def configured_password() -> Iterator[None]:
-    import os
-
-    previous = os.environ.get("QUOTA_ADMIN_PASSWORD")
-    os.environ["QUOTA_ADMIN_PASSWORD"] = ADMIN_PASSWORD
-    try:
-        yield
-    finally:
-        if previous is None:
-            os.environ.pop("QUOTA_ADMIN_PASSWORD", None)
-        else:
-            os.environ["QUOTA_ADMIN_PASSWORD"] = previous
 
 
 def call(port: int, path: str, method: str = "GET", body: str | None = None) -> dict:
@@ -40,7 +19,7 @@ def call(port: int, path: str, method: str = "GET", body: str | None = None) -> 
         f"http://127.0.0.1:{port}{path}",
         data=body.encode("utf-8") if body is not None else None,
         method=method,
-        headers={**login_headers(port, ADMIN_PASSWORD), "Content-Type": "application/json"},
+        headers={"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(request, timeout=5) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -139,40 +118,38 @@ def test_settings_api_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("QUOTA_STATE_FILE", str(tmp_path / "state.json"))
     # 防止 API 测试意外唤醒真实单例调度线程。
     monkeypatch.setattr(scheduler.REFRESHER, "reschedule", lambda: None)
-    with configured_password():
-        httpd = create_server(free_port())
-        with httpd, serve_in_thread(httpd):
-            port = int(httpd.server_address[1])
-            initial = call(port, "/api/settings")
-            assert initial["refresh_interval_minutes"] == 15
-            assert initial["allowed_intervals"] == [5, 10, 15, 30, 60]
-            changed = call(
-                port,
-                "/api/settings/refresh-interval",
-                method="POST",
-                body=json.dumps({"minutes": 5}),
-            )
-            assert changed["refresh_interval_minutes"] == 5
-            after = call(port, "/api/settings")
-            assert after["refresh_interval_minutes"] == 5
+    httpd = create_server(free_port())
+    with httpd, serve_in_thread(httpd):
+        port = int(httpd.server_address[1])
+        initial = call(port, "/api/settings")
+        assert initial["refresh_interval_minutes"] == 15
+        assert initial["allowed_intervals"] == [5, 10, 15, 30, 60]
+        changed = call(
+            port,
+            "/api/settings/refresh-interval",
+            method="POST",
+            body=json.dumps({"minutes": 5}),
+        )
+        assert changed["refresh_interval_minutes"] == 5
+        after = call(port, "/api/settings")
+        assert after["refresh_interval_minutes"] == 5
     assert storage.load_refresh_interval() == 5
 
 
 def test_refresh_interval_rejects_unknown_value(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("QUOTA_STATE_FILE", str(tmp_path / "state.json"))
-    with configured_password():
-        httpd = create_server(free_port())
-        with httpd, serve_in_thread(httpd):
-            port = int(httpd.server_address[1])
-            request = urllib.request.Request(
-                f"http://127.0.0.1:{port}/api/settings/refresh-interval",
-                data=json.dumps({"minutes": 7}).encode("utf-8"),
-                method="POST",
-                headers={**login_headers(port, ADMIN_PASSWORD), "Content-Type": "application/json"},
-            )
-            with pytest.raises(urllib.error.HTTPError) as raised:
-                urllib.request.urlopen(request, timeout=5)
-            assert raised.value.code == 400
+    httpd = create_server(free_port())
+    with httpd, serve_in_thread(httpd):
+        port = int(httpd.server_address[1])
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/settings/refresh-interval",
+            data=json.dumps({"minutes": 7}).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with pytest.raises(urllib.error.HTTPError) as raised:
+            urllib.request.urlopen(request, timeout=5)
+        assert raised.value.code == 400
     assert storage.load_refresh_interval() == 15
 
 

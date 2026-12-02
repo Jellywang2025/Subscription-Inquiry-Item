@@ -1,46 +1,31 @@
 """启动编排：探测已有看板、打开浏览器、启动本机服务。"""
 from __future__ import annotations
 
-import socket
 import webbrowser
+from http.client import HTTPConnection, HTTPException
 
-from .server import create_server
+from .server import LOOPBACK_ADDRESS, create_server
 
 
 def dashboard_url(port: int) -> str:
     """看板页面的本机地址。"""
-    return f"http://127.0.0.1:{port}/"
-
-
-def _probe(port: int, timeout: float) -> bytes | None:
-    """向登录页发起一次请求，返回响应字节；连接失败返回 None。"""
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=timeout) as sock:
-            sock.sendall(
-                f"GET /login HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode(
-                    "ascii"
-                )
-            )
-            chunks: list[bytes] = []
-            while True:
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                chunks.append(chunk)
-                if b"</html" in b"".join(chunks):
-                    break
-            return b"".join(chunks)
-    except OSError:
-        return None
+    return f"http://{LOOPBACK_ADDRESS}:{port}/"
 
 
 def is_dashboard_running(port: int, timeout: float = 1.0) -> bool:
-    """判断端口上是否已有本订阅管理服务在运行。"""
-    response = _probe(port, timeout)
-    if response is None:
+    """通过首页响应判断端口上是否已有本订阅管理服务。"""
+    connection = HTTPConnection(LOOPBACK_ADDRESS, port, timeout=timeout)
+    try:
+        connection.request("GET", "/")
+        with connection.getresponse() as response:
+            if response.status != 200:
+                return False
+            page = response.read(4096)
+            return "<title>订阅管理</title>".encode("utf-8") in page and b'<script defer src="/app.js"' in page
+    except (OSError, HTTPException):
         return False
-    status_line = response.split(b"\r\n", 1)[0]
-    return status_line.endswith(b"200 OK") and "订阅管理".encode("utf-8") in response
+    finally:
+        connection.close()
 
 
 def open_in_browser(url: str) -> bool:

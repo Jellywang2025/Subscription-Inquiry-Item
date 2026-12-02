@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import admin_password_configured, free_port, login_headers, serve_in_thread
+from conftest import free_port, serve_in_thread
 
 from quota_dashboard import accounts as accounts_module
 from quota_dashboard import storage
@@ -326,56 +326,53 @@ def test_http_account_endpoints_round_trip(
     import http.client
 
     monkeypatch.setenv("QUOTA_STATE_FILE", str(tmp_path / "state.json"))
-    with admin_password_configured():
-        port = free_port()
-        httpd = create_server(port)
-        with httpd, serve_in_thread(httpd):
+    port = free_port()
+    httpd = create_server(port)
+    with httpd, serve_in_thread(httpd):
 
-            def call(method: str, path: str, body: str | None = None) -> tuple[int, dict[str, Any]]:
-                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-                try:
-                    headers = {"Cookie": login_headers(port)["Cookie"]}
-                    if body is not None:
-                        headers["Content-Type"] = "application/json"
-                    connection.request(method, path, body=body, headers=headers)
-                    response = connection.getresponse()
-                    payload = json.loads(response.read().decode("utf-8"))
-                    return response.status, payload
-                finally:
-                    connection.close()
+        def call(method: str, path: str, body: str | None = None) -> tuple[int, dict[str, Any]]:
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            try:
+                headers = {"Content-Type": "application/json"} if body is not None else {}
+                connection.request(method, path, body=body, headers=headers)
+                response = connection.getresponse()
+                payload = json.loads(response.read().decode("utf-8"))
+                return response.status, payload
+            finally:
+                connection.close()
 
-            status, payload = call(
-                "POST", "/api/accounts", json.dumps({"provider": "deepseek", "name": "青岚", "key": ORIGINAL_KEY})
-            )
-            assert status == 200 and payload["status"] == "ok"
-            account = payload["account"]
-            assert account["name"] == "青岚" and account["key_tail"] == ORIGINAL_KEY[-4:]
-            assert "key" not in account
+        status, payload = call(
+            "POST", "/api/accounts", json.dumps({"provider": "deepseek", "name": "青岚", "key": ORIGINAL_KEY})
+        )
+        assert status == 200 and payload["status"] == "ok"
+        account = payload["account"]
+        assert account["name"] == "青岚" and account["key_tail"] == ORIGINAL_KEY[-4:]
+        assert "key" not in account
 
-            status, payload = call("GET", "/api/accounts")
-            assert status == 200 and len(payload["accounts"]) == 1
+        status, payload = call("GET", "/api/accounts")
+        assert status == 200 and len(payload["accounts"]) == 1
 
-            status, payload = call(
-                "POST", f"/api/accounts/{account['id']}", json.dumps({"name": "澄海", "key": ""})
-            )
-            assert status == 200 and payload["account"]["name"] == "澄海"
+        status, payload = call(
+            "POST", f"/api/accounts/{account['id']}", json.dumps({"name": "澄海", "key": ""})
+        )
+        assert status == 200 and payload["account"]["name"] == "澄海"
 
-            status, payload = call(
-                "POST", "/api/accounts/missing", json.dumps({"name": "任意", "key": ""})
-            )
-            assert status == 400 and "找不到" in payload["error"]
+        status, payload = call(
+            "POST", "/api/accounts/missing", json.dumps({"name": "任意", "key": ""})
+        )
+        assert status == 400 and "找不到" in payload["error"]
 
-            status, payload = call(
-                "POST",
-                "/api/accounts",
-                json.dumps({"provider": "deepseek", "name": "青岚", "key": INVALID_KEY}),
-            )
-            assert status == 400 and "密钥验证失败" in payload["error"]
+        status, payload = call(
+            "POST",
+            "/api/accounts",
+            json.dumps({"provider": "deepseek", "name": "青岚", "key": INVALID_KEY}),
+        )
+        assert status == 400 and "密钥验证失败" in payload["error"]
 
-            status, payload = call("POST", "/api/refresh", "")
-            assert status == 200 and payload["refreshed"] == 1
+        status, payload = call("POST", "/api/refresh", "")
+        assert status == 200 and payload["refreshed"] == 1
 
-            status, payload = call("DELETE", f"/api/accounts/{account['id']}")
-            assert status == 200
-            status, payload = call("GET", "/api/accounts")
-            assert payload["accounts"] == []
+        status, payload = call("DELETE", f"/api/accounts/{account['id']}")
+        assert status == 200
+        status, payload = call("GET", "/api/accounts")
+        assert payload["accounts"] == []

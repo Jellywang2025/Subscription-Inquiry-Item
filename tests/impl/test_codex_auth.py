@@ -199,28 +199,21 @@ def test_delete_stops_device_session(monkeypatch: pytest.MonkeyPatch, codex_env:
     with device_service(approve=approve) as base:
         monkeypatch.setenv("QUOTA_CODEX_AUTH_BASE_URL", base)
         monkeypatch.setenv("QUOTA_CODEX_BASE_URL", f"{base}/backend-api")
-        monkeypatch.setenv("QUOTA_ADMIN_PASSWORD", "impl-admin")
         account = accounts_module.create_account("codex", "云杉", "")
         port = free_port()
         httpd = create_server(port)
         with httpd, serve_in_thread(httpd):
             connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
             try:
-                connection.request("POST", "/login", body=b"password=impl-admin&next=/",
-                                    headers={"Content-Type": "application/x-www-form-urlencoded"})
-                response = connection.getresponse()
-                response.read()
-                set_cookie = response.getheader("Set-Cookie") or ""
-                assert set_cookie, "登录应返回会话 Cookie"
-                cookie = set_cookie.split(";")[0]
-
-                connection.request("POST", f"/api/accounts/{account['id']}/device/start",
-                                   body=b"{}", headers={"Cookie": cookie, "Content-Type": "application/json"})
+                connection.request(
+                    "POST", f"/api/accounts/{account['id']}/device/start",
+                    body=b"{}", headers={"Content-Type": "application/json"},
+                )
                 response = connection.getresponse()
                 assert response.status == 200
+                response.read()
 
-                connection.request("DELETE", f"/api/accounts/{account['id']}",
-                                   headers={"Cookie": cookie})
+                connection.request("DELETE", f"/api/accounts/{account['id']}")
                 response = connection.getresponse()
                 assert response.status == 200
                 assert codex_auth.MANAGER.status(account["id"])["status"] == "idle"

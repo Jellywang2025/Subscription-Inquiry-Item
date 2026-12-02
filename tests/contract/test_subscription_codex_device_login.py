@@ -18,7 +18,7 @@ from codex_device_source import (
 from deepseek_source import DeepSeekSource, Request
 from test_codex_windows import has_percent
 from test_deepseek_balance import Browser, money, open_chrome, poll, run_dashboard, success_time
-from test_subscription_admin_entry import ADMIN_PASSWORD, OVERVIEW, SETTINGS, observe, open_entry, sign_in, wait_for
+from test_subscription_admin_entry import OVERVIEW, SETTINGS, observe, open_entry, wait_for
 from test_subscription_deepseek_account import (
     ACCOUNT_NAME, CARD, SAVED_TIME, card_text, edit_account, resize, settings, submit, type_into, view,
 )
@@ -43,7 +43,7 @@ def dashboard(tmp_path: Path) -> Iterator[tuple[Browser, str, CodexDeviceSource]
         serve_codex_device() as source,
         run_dashboard(
             DeepSeekSource(unavailable), tmp_path,
-            QUOTA_STATE_FILE=str(tmp_path / "state.json"), QUOTA_ADMIN_PASSWORD=ADMIN_PASSWORD,
+            QUOTA_STATE_FILE=str(tmp_path / "state.json"),
             QUOTA_CODEX_AUTH_BASE_URL=source.origin, QUOTA_CODEX_BASE_URL=source.origin + USAGE_BASE_PATH,
             QUOTA_CODEX_ACCESS_TOKEN="", DEEPSEEK_API_KEY="", MIMO_API_KEY="", QUOTA_MIMO_BASE_URL=unavailable,
             CODEX_HOME=str(tmp_path / "codex-home"),
@@ -51,7 +51,7 @@ def dashboard(tmp_path: Path) -> Iterator[tuple[Browser, str, CodexDeviceSource]
         open_chrome(tmp_path) as browser,
     ):
         resize(browser, 1920, 1080)
-        sign_in(browser, origin, OVERVIEW)
+        open_entry(browser, origin, OVERVIEW)
         yield browser, origin, source
 
 

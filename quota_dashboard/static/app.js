@@ -64,12 +64,6 @@ async function apiFetch(path, options = {}) {
     headers: { 'Content-Type': 'application/json' },
     ...options,
   });
-  // 会话过期时服务端把 API 重定向到登录页；跟随后的 200 HTML 不是数据。
-  if (response.redirected && new URL(response.url).pathname === '/login') {
-    // 回跳目标用当前页面而非被拦截的 API 路径，登录后整页恢复视图。
-    location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
-    throw new Error('登录已过期，正在转入登录页。');
-  }
   let payload = {};
   try { payload = await response.json(); } catch { /* 非 JSON 响应按空负载处理 */ }
   if (!response.ok) throw new Error(payload.error || `请求失败（HTTP ${response.status}）`);

@@ -1,4 +1,4 @@
-"""AC-01 mechanical checks for work item 01, using the Windows startup entry."""
+"""从 Windows 批处理启动入口验证 AC-10 本机免登录与看板复用。"""
 
 import ctypes
 import locale
@@ -19,7 +19,7 @@ from urllib.request import ProxyHandler, build_opener
 import pytest
 
 
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="AC-01 uses a Windows batch entry")
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="此契约使用 Windows 批处理启动入口")
 
 ROOT = Path(__file__).resolve().parents[2]
 # v0.1 平台清单：0.2.0 移除 ChatGPT 聊天卡片，此常量仅供待迁移的 v0.1 契约模块导入。
@@ -170,7 +170,7 @@ class Dashboard:
 
 @pytest.fixture(scope="module")
 def running_dashboard(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Dashboard]:
-    directory = tmp_path_factory.mktemp("ac01")
+    directory = tmp_path_factory.mktemp("startup")
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -191,17 +191,16 @@ def running_dashboard(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Dash
         yield Dashboard(url, port, wait_for_dashboard(url, launch), launch)
 
 
-def test_ac01_batch_serves_login_gate(running_dashboard: Dashboard) -> None:
-    # 0.2.0：启动入口先提供管理员登录页，登录后的总览由 01 票契约用例覆盖。
-    assert "订阅管理" in running_dashboard.page
-    assert 'type="password"' in running_dashboard.page
+def test_ac10_batch_serves_dashboard_directly(running_dashboard: Dashboard) -> None:
+    assert "订阅总览" in running_dashboard.page
+    assert "配置管理" in running_dashboard.page
 
 
-def test_ac01_first_launch_opens_dashboard(running_dashboard: Dashboard) -> None:
+def test_ac10_first_launch_opens_dashboard(running_dashboard: Dashboard) -> None:
     assert_dashboard_url(wait_for_browser(running_dashboard.launch), running_dashboard.url)
 
 
-def test_ac01_running_dashboard_reopens_without_error(running_dashboard: Dashboard, tmp_path: Path) -> None:
+def test_ac10_running_dashboard_reopens_without_error(running_dashboard: Dashboard, tmp_path: Path) -> None:
     with launch_batch(running_dashboard.port, tmp_path, "second") as second_launch:
         assert_dashboard_url(wait_for_browser(second_launch), running_dashboard.url)
         assert running_dashboard.launch.process.poll() in (None, 0), running_dashboard.launch.diagnostics()
