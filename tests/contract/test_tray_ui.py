@@ -489,7 +489,7 @@ def test_ac13_refresh_updates_sync_and_balance_and_retains_failed_card(tray_dash
         expect(chrome, """[...topbar().querySelectorAll('button, [role=button]')].some(button => shown(button) && (
             /刷新中|正在刷新/.test(nameOf(button)) ||
             (nameOf(button) === '立即刷新' && (button.matches(':disabled, [aria-busy=true], [aria-disabled=true]')
-              || button.getAnimations({subtree: true}).some(animation => animation.playState === 'running'))))""",
+              || button.getAnimations({subtree: true}).some(animation => animation.playState === 'running')))))""",
                "上游响应挂起时，立即刷新按钮应显示加载态")
     finally:
         tray_dashboard.release_refresh.set()
