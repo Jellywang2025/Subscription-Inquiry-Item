@@ -4,7 +4,7 @@
 - 规格基线 [个人订阅管理系统统一 Spec](../../../spec/implement/subscription-management.md)，提交 `beaede50d244a9e95665d4c151662fd8e8cdcac3`
 - 验收编号 `AC-14`（Windows 原生托盘宿主生命周期、Acrylic、主题切换、防抖与开机自启）、`AC-15`（统一门禁与解锁桌面目视验收）
 - 直接依赖 [02 Codex 一键绑定本机已登录 CLI](02-codex-local-bind.md)、[03 Google AI 官方状态栏只读快照与官方网页入口](03-google-statusline-snapshot.md)、[04 托盘毛玻璃双主题浮窗前端 `/tray`](04-tray-flyout-frontend.md)
-- 初始状态 `等待前置票 02、03、04 验收`
+- 初始状态 `ready-for-agent`（前置票 02 `11884b5`、03 `226094c`、04 `de2f2a1` 均已独立验收 PASS）
 
 ## 范围与文件所有权边界
 
