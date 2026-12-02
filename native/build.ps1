@@ -16,18 +16,9 @@ function Find-PythonExecutable([string]$RepoRoot) {
     $venvPython = Join-Path $RepoRoot '.venv/Scripts/python.exe'
     if ([IO.File]::Exists($venvPython)) { return $venvPython }
 
-    $cwd = [IO.Path]::TrimEndingDirectorySeparator($ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath)
-    foreach ($entry in ($env:PATH -split [IO.Path]::PathSeparator)) {
-        $directory = $entry.Trim().Trim('"')
-        if (-not [IO.Path]::IsPathFullyQualified($directory)) { continue }
-        try { $directory = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($directory)) }
-        catch [ArgumentException] { continue }
-        catch [NotSupportedException] { continue }
-        catch [IO.PathTooLongException] { continue }
-        if ($directory -eq $cwd) { continue }
-        $candidate = [IO.Path]::Combine($directory, 'python.exe')
-        if ([IO.File]::Exists($candidate)) { return $candidate }
-    }
+    Add-Type -Path (Join-Path $PSScriptRoot 'WindowsPaths.cs')
+    $cwd = $ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath
+    return [QuotaDashboard.Native.WindowsPaths]::FindPythonOnPath($cwd, $env:PATH)
 }
 
 $outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)

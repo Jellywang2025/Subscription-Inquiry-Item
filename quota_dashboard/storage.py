@@ -8,7 +8,7 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -164,6 +164,31 @@ def save_account_if_present(account: dict[str, Any]) -> bool:
                 _write_state(path, state)
                 return True
         return False
+
+
+def patch_account(
+    account_id: str, fields: Mapping[str, Any], *,
+    expected: Mapping[str, Any] | None = None, remove: tuple[str, ...] = (),
+) -> dict[str, Any] | None:
+    """在锁内合并字段，账号已删除或前置条件变化时放弃写回。"""
+    with _state_transaction() as path:
+        state = _load(path)
+        accounts = state.get("accounts")
+        if not isinstance(accounts, list):
+            return None
+        for index, item in enumerate(accounts):
+            if not isinstance(item, dict) or item.get("id") != account_id:
+                continue
+            if expected is not None and any(item.get(key) != value for key, value in expected.items()):
+                return None
+            updated = {**item, **fields}
+            for key in remove:
+                updated.pop(key, None)
+            updated["id"] = account_id
+            accounts[index] = updated
+            _write_state(path, state)
+            return updated
+        return None
 
 
 def delete_account(account_id: str) -> bool:

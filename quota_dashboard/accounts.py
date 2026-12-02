@@ -264,22 +264,19 @@ def update_account(
     if account is None:
         raise AccountError("找不到这条订阅。")
     provider = str(account.get("provider") or "")
+    fields: dict[str, Any] = {"name": name}
     if provider in DEVICE_PROVIDERS:
-        for field in CODEX_METADATA_FIELDS:
-            account[field] = str((metadata or {}).get(field, "") or "")
-        account["name"] = name
-        storage.save_account(account)
-        return account
-    if provider not in KEY_PROVIDERS:
+        fields.update({field: str((metadata or {}).get(field, "") or "") for field in CODEX_METADATA_FIELDS})
+    elif provider not in KEY_PROVIDERS:
         raise AccountError("该平台的账号连接尚未开放。")
-    if key:
+    elif key:
         try:
             data = _query_with_key(provider, key)
         except Exception as error:  # noqa: BLE001 - 验证失败统一转为页面提示
             raise AccountError(
                 f"密钥验证失败：{describe_query_error(error)}。当前连接已保留。"
             ) from error
-        account.update(
+        fields.update(
             {
                 "key": key,
                 "key_tail": key[-4:],
@@ -289,9 +286,10 @@ def update_account(
                 "balances": _balances_for(provider, data),
             }
         )
-    account["name"] = name
-    storage.save_account(account)
-    return account
+    updated = storage.patch_account(account_id, fields, expected={"provider": provider})
+    if updated is None:
+        raise AccountError("找不到这条订阅。")
+    return updated
 
 
 def delete_account(account_id: str) -> bool:
@@ -299,54 +297,36 @@ def delete_account(account_id: str) -> bool:
     return storage.delete_account(account_id)
 
 
-def refresh_one(account: dict[str, Any]) -> dict[str, Any]:
-    """查询单个已连接账号并就地更新；返回更新后的记录。"""
+def query_refresh_fields(account: dict[str, Any]) -> dict[str, Any]:
+    """查询单个账号，仅返回本次上游请求产生的更新字段。"""
     provider = str(account.get("provider") or "")
     if provider in DEVICE_PROVIDERS:
         token = account.get("token")
         if not token:
-            return account
+            return {}
         try:
             windows = _query_codex_windows(token, account.get("codex_account_id"))
         except urllib.error.HTTPError as error:
             if error.code == 401:
                 # 已保存的登录失效：账号需要重新授权，保留其余数据。
-                account["connection"] = "expired"
-                account["error"] = "登录已失效，请重新授权。"
-            else:
-                account["failed"] = True
-                account["error"] = _codex_query_error(error)
+                return {"connection": "expired", "error": "登录已失效，请重新授权。"}
+            return {"failed": True, "error": _codex_query_error(error)}
         except Exception as error:  # noqa: BLE001 - 单账号失败不阻断其他账号
-            account["failed"] = True
-            account["error"] = _codex_query_error(error)
-        else:
-            account.update(
-                {
-                    "updated": _timestamp(),
-                    "failed": False,
-                    "error": "",
-                    "windows": windows,
-                }
-            )
-        return account
+            return {"failed": True, "error": _codex_query_error(error)}
+        return {"updated": _timestamp(), "failed": False, "error": "", "windows": windows}
     key = account.get("key")
     if not key:
-        return account
+        return {}
     try:
         data = _query_with_key(provider, key)
     except Exception as error:  # noqa: BLE001 - 单账号失败不阻断其他账号
-        account["failed"] = True
-        account["error"] = describe_query_error(error)
-    else:
-        account.update(
-            {
-                "updated": _timestamp(),
-                "failed": False,
-                "error": "",
-                "balances": _balances_for(provider, data),
-            }
-        )
-    return account
+        return {"failed": True, "error": describe_query_error(error)}
+    return {
+        "updated": _timestamp(),
+        "failed": False,
+        "error": "",
+        "balances": _balances_for(provider, data),
+    }
 
 
 def refresh_accounts() -> list[dict[str, Any]]:
@@ -357,22 +337,25 @@ def refresh_accounts() -> list[dict[str, Any]]:
     connected = [
         account
         for account in storage.load_accounts()
-        if account.get("connection") == "connected" and (account.get("key") or account.get("token"))
+        if isinstance(account.get("id"), str)
+        and account.get("connection") == "connected"
+        and (account.get("key") or account.get("token"))
     ]
     if not connected:
         return []
     refreshed: list[dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=max(1, len(connected))) as pool:
-        future_map = {pool.submit(refresh_one, account): account for account in connected}
+        future_map = {pool.submit(query_refresh_fields, account): account for account in connected}
         # 先完成的账号先写回：一个上游挂起不拖延其他账号的更新。
         for future in as_completed(future_map):
             account = future_map[future]
             try:
-                account = future.result()
+                fields = future.result()
             except Exception as error:  # noqa: BLE001 - 意外异常按该账号失败处理
-                account["failed"] = True
-                account["error"] = describe_query_error(error)
-            # 查询期间账号可能已被删除；原子检查存在才写回，避免复活。
-            if storage.save_account_if_present(account):
-                refreshed.append(account)
+                fields = {"failed": True, "error": describe_query_error(error)}
+            # 保留查询期间保存的配置，凭据变化时放弃旧凭据的查询结果。
+            expected = {field: account.get(field) for field in ("provider", "connection", "key", "token", "codex_account_id")}
+            updated = storage.patch_account(account["id"], fields, expected=expected)
+            if updated is not None:
+                refreshed.append(updated)
     return refreshed

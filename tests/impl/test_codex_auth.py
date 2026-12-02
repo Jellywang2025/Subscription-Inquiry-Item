@@ -126,8 +126,9 @@ def test_update_codex_metadata_keeps_connection(codex_env: Path) -> None:
     assert updated["plan"] == "年度"
 
 
-def test_device_flow_authorizes_and_queries_usage(
-    monkeypatch: pytest.MonkeyPatch, codex_env: Path
+@pytest.mark.parametrize("concurrent_change", ["metadata", "delete", "replace-token"])
+def test_device_flow_authorizes_against_current_account(
+    monkeypatch: pytest.MonkeyPatch, codex_env: Path, concurrent_change: str,
 ) -> None:
     approve = threading.Event()
     with device_service(approve=approve) as base:
@@ -136,6 +137,18 @@ def test_device_flow_authorizes_and_queries_usage(
         account = accounts_module.create_account("codex", "云杉", "")
         codex_auth.MANAGER.stop(account["id"])
 
+        fetch_usage = accounts_module.codex.fetch_usage
+
+        def fetch_with_edit(base_url: str, token: str, *, account_id: str | None = None) -> dict[str, Any]:
+            if concurrent_change == "delete":
+                assert accounts_module.delete_account(account["id"])
+            elif concurrent_change == "replace-token":
+                assert storage.patch_account(account["id"], {"token": "newer-token", "connection": "connected"})
+            else:
+                accounts_module.update_account(account["id"], "松涛", "", {"plan": "年度"})
+            return fetch_usage(base_url, token, account_id=account_id)
+
+        monkeypatch.setattr(accounts_module.codex, "fetch_usage", fetch_with_edit)
         session = codex_auth.MANAGER.start(account["id"])
         assert session.user_code == "IMPL-1234"
         assert codex_auth.MANAGER.status(account["id"])["status"] in {"waiting", "connected"}
@@ -144,17 +157,25 @@ def test_device_flow_authorizes_and_queries_usage(
         state = codex_auth.MANAGER.check(account["id"])
         deadline_state = state
         attempts = 0
-        while deadline_state["status"] != "connected" and attempts < 20:
+        while deadline_state["status"] == "waiting" and attempts < 20:
             deadline_state = codex_auth.MANAGER.check(account["id"])
             attempts += 1
-        assert deadline_state["status"] == "connected", f"手动检查应完成授权，实得 {deadline_state}"
-
-        stored = storage.load_accounts()[0]
-        assert stored["connection"] == "connected"
-        assert stored["token"] == "impl-codex-token-1"
-        assert stored["windows"][0]["remaining"] == 75
-        assert stored["updated"]
         codex_auth.MANAGER.stop(account["id"])
+        stored = storage.load_accounts()
+        if concurrent_change == "metadata":
+            assert deadline_state["status"] == "connected", deadline_state
+            assert stored[0]["connection"] == "connected"
+            assert stored[0]["token"] == "impl-codex-token-1"
+            assert stored[0]["name"] == "松涛" and stored[0]["plan"] == "年度"
+            assert stored[0]["windows"][0]["remaining"] == 75
+            assert stored[0]["updated"]
+        else:
+            assert deadline_state["status"] == "failed", deadline_state
+            if concurrent_change == "delete":
+                assert stored == []
+            else:
+                assert stored[0]["token"] == "newer-token"
+                assert stored[0]["windows"] == []
 
 
 def test_device_flow_reports_expiry(monkeypatch: pytest.MonkeyPatch, codex_env: Path) -> None:

@@ -6,6 +6,7 @@ using System.IO;
 using System.Net;
 using System.Text;
 using System.Threading.Tasks;
+using QuotaDashboard.Native;
 
 internal sealed class TrayBackend : IDisposable
 {
@@ -120,21 +121,14 @@ internal sealed class TrayBackend : IDisposable
         python = ExistingFile(RuntimePath(settings.Value, "python_executable"));
         if (python != null) return python;
 
-        string current = Environment.CurrentDirectory.TrimEnd('\\', '/');
-        foreach (string entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-        {
-            string directory = BackendProcess.NormalizeAbsolutePath(entry.Trim().Trim('"'));
-            if (directory == null || string.Equals(directory.TrimEnd('\\', '/'), current, StringComparison.OrdinalIgnoreCase))
-                continue;
-            python = ExistingFile(Path.Combine(directory, "python.exe"));
-            if (python != null) return python;
-        }
+        python = WindowsPaths.FindPythonOnPath(Environment.CurrentDirectory, Environment.GetEnvironmentVariable("PATH"));
+        if (python != null) return python;
         throw new FileNotFoundException("找不到 Python 解释器的有效绝对路径。请安装 Python 3.12+，或通过 --python 指定解释器。");
     }
 
     private static string ExistingFile(string path)
     {
-        string absolutePath = BackendProcess.NormalizeAbsolutePath(path);
+        string absolutePath = WindowsPaths.NormalizeAbsolutePath(path);
         return File.Exists(absolutePath) ? absolutePath : null;
     }
 
@@ -143,7 +137,7 @@ internal sealed class TrayBackend : IDisposable
         string configuredRoot = explicitRoot ?? Environment.GetEnvironmentVariable("QUOTA_TRAY_REPO_ROOT");
         if (!string.IsNullOrWhiteSpace(configuredRoot))
         {
-            string project = BackendProcess.NormalizeAbsolutePath(configuredRoot);
+            string project = WindowsPaths.NormalizeAbsolutePath(configuredRoot);
             if (project != null && ContainsProject(project)) return project;
             throw new DirectoryNotFoundException("指定的仓库根目录必须为绝对路径，且包含 quota_dashboard/__main__.py。");
         }
@@ -152,7 +146,7 @@ internal sealed class TrayBackend : IDisposable
         for (var directory = new DirectoryInfo(executableDirectory); directory != null; directory = directory.Parent)
             if (ContainsProject(directory.FullName)) return directory.FullName;
 
-        string runtimeRoot = BackendProcess.NormalizeAbsolutePath(RuntimePath(settings.Value, "repo_root"));
+        string runtimeRoot = WindowsPaths.NormalizeAbsolutePath(RuntimePath(settings.Value, "repo_root"));
         if (runtimeRoot != null && ContainsProject(runtimeRoot)) return runtimeRoot;
 
         string current = Environment.CurrentDirectory;

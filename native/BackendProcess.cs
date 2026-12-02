@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using QuotaDashboard.Native;
 
 internal sealed class BackendProcess : IDisposable
 {
@@ -19,22 +20,9 @@ internal sealed class BackendProcess : IDisposable
     internal StreamReader Output { get; private set; }
     internal StreamReader Errors { get; private set; }
 
-    internal static string NormalizeAbsolutePath(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || path.IndexOf('"') >= 0) return null;
-        try
-        {
-            // C:foo 和 \foo 有根标记，但仍依赖进程工作目录。
-            return Path.GetPathRoot(path).Length < 3 ? null : Path.GetFullPath(path);
-        }
-        catch (ArgumentException) { return null; }
-        catch (NotSupportedException) { return null; }
-        catch (PathTooLongException) { return null; }
-    }
-
     internal BackendProcess(string executable, string arguments, string directory)
     {
-        executable = NormalizeAbsolutePath(executable);
+        executable = WindowsPaths.NormalizeAbsolutePath(executable);
         if (executable == null || !File.Exists(executable))
             throw new ArgumentException("Python 解释器必须是现有文件的绝对路径。");
 

@@ -318,6 +318,50 @@ def test_refresh_accounts_updates_each_independently(
     assert seen == [("/user/balance", f"Bearer {ORIGINAL_KEY}")]
 
 
+@pytest.mark.parametrize("change", ["rename", "delete", "replace-key"])
+def test_refresh_merges_only_results_into_current_account(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, change: str,
+) -> None:
+    path = tmp_path / "state.json"
+    monkeypatch.setenv("QUOTA_STATE_FILE", str(path))
+    storage.save_account({
+        "id": "account", "provider": "deepseek", "name": "before",
+        "key": ORIGINAL_KEY, "connection": "connected",
+    })
+    seen: list[str] = []
+
+    def fetch_balance(_: str, key: str) -> dict[str, Any]:
+        seen.append(key)
+        if key == REPLACEMENT_KEY:
+            return ZERO_REPLY
+        assert storage.load_accounts()[0]["name"] == "before"
+        if change == "delete":
+            assert accounts_module.delete_account("account")
+        else:
+            new_key = REPLACEMENT_KEY if change == "replace-key" else ""
+            accounts_module.update_account("account", "after", new_key)
+        return {"balance_infos": [{"currency": "CNY", "total_balance": "2.00"}]}
+
+    monkeypatch.setattr(accounts_module.deepseek, "fetch_balance", fetch_balance)
+    refreshed = accounts_module.refresh_accounts()
+    stored = storage.load_accounts()
+    assert json.loads(path.read_text(encoding="utf-8"))["accounts"] == stored
+    if change == "delete":
+        assert seen == [ORIGINAL_KEY]
+        assert refreshed == stored == []
+    elif change == "replace-key":
+        assert seen == [ORIGINAL_KEY, REPLACEMENT_KEY]
+        assert refreshed == []
+        assert stored[0]["name"] == "after"
+        assert stored[0]["key"] == REPLACEMENT_KEY
+        assert stored[0]["balances"][0]["value"] == "0.00"
+    else:
+        assert seen == [ORIGINAL_KEY]
+        assert refreshed == stored
+        assert stored[0]["name"] == "after"
+        assert stored[0]["balances"][0]["value"] == "2.00"
+
+
 def test_http_account_endpoints_round_trip(
     deepseek_stub: tuple[str, list[tuple[str, str | None]]],
     monkeypatch: pytest.MonkeyPatch,

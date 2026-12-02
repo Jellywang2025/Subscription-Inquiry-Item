@@ -248,16 +248,14 @@ def _store_token(account_id: str, access_token: str) -> None:
 
     for account in storage.load_accounts():
         if account.get("id") == account_id:
-            account["token"] = access_token
-            # 设备码令牌独立于本机 CLI 登录，替换令牌时清除旧账户头。
-            account.pop("codex_account_id", None)
-            account["connection"] = "connected"
-            account["failed"] = False
-            account["error"] = ""
-            accounts_module.refresh_one(account)
-            # 查询结果与令牌一并落盘；期间被删除则放弃写回。
-            storage.save_account_if_present(account)
-            return
+            fields = {"token": access_token, "connection": "connected", "failed": False, "error": ""}
+            # 设备码令牌独立于本机 CLI 登录，查询时不使用旧账户头。
+            fields.update(accounts_module.query_refresh_fields({"provider": "codex", "token": access_token}))
+            expected = {field: account.get(field) for field in ("provider", "token", "codex_account_id")}
+            if storage.patch_account(account_id, fields, expected=expected, remove=("codex_account_id",)) is not None:
+                return
+            break
+    raise DeviceAuthError("订阅已删除或授权信息已更新，请重新发起授权。")
 
 
 MANAGER = DeviceAuthManager()
