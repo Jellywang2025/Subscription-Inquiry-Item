@@ -44,4 +44,4 @@
 
 ## 交付回执
 
-- 等待前置票 02、03、04 独立验收通过。
+- **红灯**：基线 `fcca250`（子会话 `t05-red-native-host`，`Codex ultra`），结论 **`RED_READY`**。新增 `tests/contract/test_windows_tray_host.py`（`pyright` 退出 0；隔离 `pytest` 退出 1，10/10 预期红灯，覆盖 GUI PE、纯逻辑自检、`/api/health` 身份握手与拒假服务、真实窗口回调、Acrylic/主题降级、托盘菜单、单实例及零残留退出）。
