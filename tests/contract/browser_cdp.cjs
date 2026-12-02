@@ -20,19 +20,26 @@ async function main() {
     pending.get(message.id)?.(message);
   });
 
-  try {
-    for await (const line of createInterface({ input: process.stdin })) {
-      const command = JSON.parse(line);
-      const commandId = ++id;
-      const result = await new Promise(resolve => {
-        const timer = setTimeout(() => resolve({ error: `${command.method} timed out` }), 5000);
-        pending.set(commandId, message => {
-          clearTimeout(timer);
-          resolve(message.error ? { error: message.error.message } : { result: message.result });
-        });
-        ws.send(JSON.stringify({ id: commandId, ...command }));
+  async function sendCommand(command) {
+    const commandId = ++id;
+    const result = await new Promise(resolve => {
+      const timer = setTimeout(() => resolve({ error: `${command.method} timed out` }), 5000);
+      pending.set(commandId, message => {
+        clearTimeout(timer);
+        resolve(message.error ? { error: message.error.message } : { result: message.result });
       });
-      pending.delete(commandId);
+      ws.send(JSON.stringify({ id: commandId, ...command }));
+    });
+    pending.delete(commandId);
+    return result;
+  }
+
+  try {
+    const enabled = await sendCommand({ method: 'Page.enable' });
+    if (enabled.error) throw new Error(`Page.enable failed: ${enabled.error}`);
+
+    for await (const line of createInterface({ input: process.stdin })) {
+      const result = await sendCommand(JSON.parse(line));
       process.stdout.write(`${JSON.stringify(result)}\n`);
     }
   } finally {
