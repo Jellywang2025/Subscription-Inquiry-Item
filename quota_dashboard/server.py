@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import re
+import socket
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from . import api
 
@@ -46,9 +48,17 @@ class DashboardServer(ThreadingHTTPServer):
 
     allow_reuse_address = sys.platform != "win32"
 
+    def server_bind(self) -> None:
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        self.identity = uuid4().hex
+        super().server_bind()
+
 
 class DashboardHandler(SimpleHTTPRequestHandler):
     """从回环地址提供管理页面与 JSON API。"""
+
+    server: DashboardServer  # type: ignore[reportIncompatibleVariableOverride]
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, directory=str(STATIC_DIR), **kwargs)  # type: ignore[arg-type]
@@ -95,6 +105,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
     # -- 请求入口 -------------------------------------------------------
 
     def do_GET(self) -> None:  # noqa: N802 - http.server 接口约定
+        if self._route_path == "/api/health":
+            api.serve_health(self, self.server.server_port, self.server.identity)
+            return
         device = DEVICE_PATH_PATTERN.match(self._route_path)
         if device is not None:
             api.serve_device_status(self, device.group(1))

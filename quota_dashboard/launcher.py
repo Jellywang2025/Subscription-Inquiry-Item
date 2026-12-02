@@ -1,9 +1,15 @@
 """启动编排：探测已有看板、打开浏览器、启动本机服务。"""
 from __future__ import annotations
 
+import json
+import os
+import sys
+import threading
 import webbrowser
 from http.client import HTTPConnection, HTTPException
 
+from . import scheduler
+from .api import DASHBOARD_SERVICE
 from .server import LOOPBACK_ADDRESS, create_server
 
 
@@ -13,16 +19,23 @@ def dashboard_url(port: int) -> str:
 
 
 def is_dashboard_running(port: int, timeout: float = 1.0) -> bool:
-    """通过首页响应判断端口上是否已有本订阅管理服务。"""
+    """通过健康响应判断端口上是否已有本订阅管理服务。"""
     connection = HTTPConnection(LOOPBACK_ADDRESS, port, timeout=timeout)
     try:
-        connection.request("GET", "/")
+        connection.request("GET", "/api/health")
         with connection.getresponse() as response:
             if response.status != 200:
                 return False
-            page = response.read(4096)
-            return "<title>订阅管理</title>".encode("utf-8") in page and b'<script defer src="/app.js"' in page
-    except (OSError, HTTPException):
+            health = json.loads(response.read(4096))
+            return (
+                isinstance(health, dict)
+                and health.get("service") == DASHBOARD_SERVICE
+                and health.get("status") == "ok"
+                and health.get("port") == port
+                and isinstance(health.get("identity"), str)
+                and bool(health["identity"])
+            )
+    except (OSError, HTTPException, ValueError):
         return False
     finally:
         connection.close()
@@ -51,8 +64,6 @@ def start(port: int) -> int:
             raise
         open_in_browser(url)
         return 0
-    from . import scheduler
-
     scheduler.REFRESHER.start()
     try:
         with httpd:
@@ -60,4 +71,28 @@ def start(port: int) -> int:
             httpd.serve_forever()
     finally:
         scheduler.REFRESHER.stop()
+    return 0
+
+
+def start_tray_backend(port: int) -> int:
+    """由托盘宿主通过私有管道启动，管道关闭时释放服务和调度器。"""
+    control_pipe = sys.stdin
+    if control_pipe is None or control_pipe.readline() != "start\n":
+        print("未收到有效的托盘宿主启动握手。", file=sys.stderr)
+        return 2
+
+    with create_server(port) as httpd:
+        def stop_when_host_exits() -> None:
+            try:
+                control_pipe.read()
+            finally:
+                httpd.shutdown()
+
+        scheduler.REFRESHER.start()
+        try:
+            print(json.dumps({"port": httpd.server_port, "pid": os.getpid(), "identity": httpd.identity}), flush=True)
+            threading.Thread(target=stop_when_host_exits, name="tray-host-pipe", daemon=True).start()
+            httpd.serve_forever(poll_interval=0.1)
+        finally:
+            scheduler.REFRESHER.stop()
     return 0

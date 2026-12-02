@@ -5,16 +5,21 @@ import json
 from collections.abc import Callable
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler
+from os import getpid
 from typing import Any
 
 from . import accounts, codex_auth, scheduler, storage
 from .sources import codex, deepseek, google_snapshot, mimo
 from .sources.http import describe_query_error
 
+DASHBOARD_SERVICE = "quota-dashboard"
+DASHBOARD_VERSION = "0.4.0"
+
 __all__ = [
     "ROUTES",
     "SOURCE_QUERY_ROUTES",
     "POST_ROUTES",
+    "serve_health",
     "serve_accounts",
     "serve_account_create",
     "serve_account_update",
@@ -61,6 +66,18 @@ def _send_json(handler: BaseHTTPRequestHandler, status: int, payload: dict[str, 
     handler.send_header("Content-Length", str(len(body)))
     handler.end_headers()
     handler.wfile.write(body)
+
+
+def serve_health(handler: BaseHTTPRequestHandler, port: int, identity: str) -> None:
+    """返回本机服务的进程身份，不读取账户或凭据。"""
+    _send_json(handler, 200, {
+        "service": DASHBOARD_SERVICE,
+        "version": DASHBOARD_VERSION,
+        "status": "ok",
+        "port": port,
+        "pid": getpid(),
+        "identity": identity,
+    })
 
 
 def _serve_source_query(

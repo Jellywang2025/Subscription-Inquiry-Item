@@ -247,6 +247,7 @@ try {
         [Environment]::SetEnvironmentVariable($credential, $null, 'Process')
     }
 
+    # pytest 在运行目录内构建宿主并隔离测试注册表键与 WebView2 数据，SDK 包缓存在 native/.build。
     Invoke-CheckedStep -Name 'pytest' -FilePath $python -Arguments @(
         '-m', 'pytest',
         ('--basetemp=' + (Join-Path $runDir 'pytest')),

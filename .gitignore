@@ -5,3 +5,4 @@ __pycache__/
 .tmp/
 .tmp-*
 .agents/worktrees/
+/native/.build/
