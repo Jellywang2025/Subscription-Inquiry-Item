@@ -116,7 +116,7 @@ def test_unknown_post_returns_not_found(local_server: tuple[int, str]) -> None:
     assert status == 404
 
 
-@pytest.mark.parametrize("host", ["127.0.0.1", "localhost:{port}", "LOCALHOST", "[::1]:{port}"])
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost:{port}", "LOCALHOST"])
 def test_allows_loopback_host(local_server: tuple[int, str], host: str) -> None:
     port, _ = local_server
     assert request(port, "HEAD", "/", headers={"Host": host.format(port=port)})[0] == 200
@@ -137,6 +137,24 @@ def test_rejects_invalid_host_before_dispatch(
 def test_rejects_duplicate_host(local_server: tuple[int, str]) -> None:
     port, _ = local_server
     assert request(port, "GET", "/", headers={"Host": "localhost", "host": "localhost"})[0] == 403
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        pytest.param("GET", "/api/settings", None, id="read"),
+        pytest.param("POST", "/api/settings/refresh-interval", b'{"minutes":30}', id="write"),
+    ],
+)
+def test_rejects_ipv6_loopback_host_without_changing_state(
+    local_server: tuple[int, str], method: str, path: str, body: bytes | None, isolated_state_file: Path,
+) -> None:
+    port, _ = local_server
+    before = b'{"settings":{"refresh_interval_minutes":15}}'
+    isolated_state_file.write_bytes(before)
+    headers = {"Host": f"[::1]:{port}"}
+    status, _, _ = request(port, method, path, body=body, headers=headers)
+    assert (status, isolated_state_file.read_bytes()) == (403, before)
 
 
 @pytest.mark.parametrize(
@@ -171,7 +189,7 @@ def test_rejects_invalid_write_sources_without_saving(
     ("host", "sources"),
     [
         ("localhost:{port}", {"Referer": "http://LOCALHOST:{port}/?q=%E9%9D%92&view=settings"}),
-        ("[::1]:{port}", {"Origin": "http://[::1]:{port}", "Referer": "http://[::1]:{port}/"}),
+        ("127.0.0.1:{port}", {"Origin": "http://127.0.0.1:{port}", "Referer": "http://127.0.0.1:{port}/"}),
         ("localhost", {"Origin": "http://localhost:80"}),
     ],
 )

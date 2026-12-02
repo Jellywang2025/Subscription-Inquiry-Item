@@ -13,7 +13,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 LOOPBACK_ADDRESS = "127.0.0.1"
 DEFAULT_PORT = 8765
 
-LOOPBACK_AUTHORITY = re.compile(r"(127\.0\.0\.1|localhost|\[::1\])(?::([0-9]{1,5}))?", re.ASCII | re.IGNORECASE)
+LOOPBACK_AUTHORITY = re.compile(r"(127\.0\.0\.1|localhost)(?::([0-9]{1,5}))?", re.ASCII | re.IGNORECASE)
 # Origin 只有源，Referer 可以附带路径和查询参数。
 HTTP_SOURCE = re.compile(
     r"http://([^/?#]+)([/?](?:[A-Z0-9._~!$&'()*+,;=:@/?-]|%[A-F0-9]{2})*)?",
