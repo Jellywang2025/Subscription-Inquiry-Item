@@ -4,9 +4,11 @@ import http.client
 import json
 from urllib.parse import urlsplit
 
+import pytest
+
 from test_deepseek_balance import Browser
-from test_tray_ui import (GEMINI_APPS, GOOGLE_ONE, TrayDashboard, chrome, click, expect,
-                          open_details, open_tray, theme, tray_dashboard)
+from test_tray_ui import (CODEX, GEMINI_APPS, GOOGLE_ONE, STALE_MIMO, TrayDashboard, chrome,
+                          click, expect, open_details, open_tray, theme, tray_dashboard, tray_js)
 
 
 def test_tray_head_reports_the_html_representation(tray_dashboard: TrayDashboard) -> None:
@@ -21,6 +23,44 @@ def test_tray_head_reports_the_html_representation(tray_dashboard: TrayDashboard
             assert response.getheader('Content-Length') == str(len(body))
     finally:
         connection.close()
+
+
+@pytest.mark.parametrize(("scheme", "danger", "warning"), [
+    ("dark", "rgb(242, 139, 130)", "rgb(240, 194, 123)"),
+    ("light", "rgb(182, 59, 54)", "rgb(201, 122, 22)"),
+], ids=["dark", "light"])
+def test_tray_distinguishes_failure_colors_from_low_quota(
+    tray_dashboard: TrayDashboard, chrome: Browser, scheme: str, danger: str, warning: str,
+) -> None:
+    chrome.call("Page.enable")
+    chrome.call("Page.addScriptToEvaluateOnNewDocument", source="""
+        const trayFetch = window.fetch.bind(window);
+        window.fetch = (path, options) => path === '/api/refresh'
+            ? Promise.resolve(new Response(null, {status: 503})) : trayFetch(path, options);
+    """)
+    theme(chrome, scheme)
+    open_tray(chrome, tray_dashboard)
+    codex, stale = json.dumps(CODEX), json.dumps(STALE_MIMO)
+    expect(chrome, f"shown(card({stale})?.querySelector('.card-notice')) && shown(card({codex})?.querySelector('.low'))",
+           "应同时展示失败提示和低额预警")
+    colors = chrome.evaluate(tray_js(f"""(() => {{
+        const failed = card({stale});
+        const low = card({codex}).querySelector('.low');
+        return {{
+            failureText: getComputedStyle(failed.querySelector('.card-notice')).color,
+            failureDot: getComputedStyle(failed.querySelector('.dot')).backgroundColor,
+            warningText: getComputedStyle(low.querySelector('.metric-value')).color,
+            warningFill: getComputedStyle(low.querySelector('.fill')).backgroundColor,
+        }};
+    }})()"""))
+    assert colors["failureText"] == colors["failureDot"] == danger
+    assert colors["warningText"] == colors["warningFill"] == warning
+    assert colors["failureText"] != colors["warningText"]
+
+    click(chrome, "control(/^立即刷新$/)")
+    expect(chrome, f"[...document.querySelectorAll('[role=status]')].some(element => shown(element) && "
+           f"element.textContent.includes('刷新失败') && getComputedStyle(element).color === {json.dumps(danger)})",
+           "刷新失败的全局提示应和卡内失败提示使用相同颜色")
 
 
 def test_tray_renders_all_snapshot_buckets_and_only_official_links(
