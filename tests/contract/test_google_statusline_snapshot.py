@@ -278,6 +278,7 @@ def google_section(expression: str) -> str:
 def settings_chrome(snapshot_file: Path) -> Iterator[Browser]:
     with google_dashboard(snapshot_file) as dashboard, open_chrome(snapshot_file.parent) as browser:
         # 在浏览器剪贴板边界捕获真实点击产生的文本，避免触及系统剪贴板。
+        browser.call("Page.enable")
         browser.call("Page.addScriptToEvaluateOnNewDocument", source="""
             window.contractClipboard = '';
             Object.defineProperty(navigator.clipboard, 'writeText', {
