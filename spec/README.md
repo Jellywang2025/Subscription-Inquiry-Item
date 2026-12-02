@@ -4,9 +4,9 @@
 
 ## 个人订阅管理 0.4.0（Windows 本机托盘毛玻璃版）
 
-老板于 2026-12-02 定稿 [统一 Spec 0.4.0](implement/subscription-management.md)（规格基线提交 `beaede5`）与双主题视觉基线（[深色](visuals/0.4.0/tray-dark.html) · [浅色](visuals/0.4.0/tray-light.html)），将项目彻底转为纯 Windows 本机托盘毛玻璃软件（移除服务端密码登录页），聚焦 Codex、DeepSeek、MiMo 与 Google AI（严守官方允许方式：仅被动读取官方 `statusLine` 本机快照 + 官方网页入口）。进度与版本同步见 [GitHub Issue #10](https://github.com/Jellywang2025/Subscription-Inquiry-Item/issues/10)。
+老板于 2026-12-02 定稿 [统一 Spec 0.4.0](implement/subscription-management.md)（规格基线提交 `beaede5`）与双主题视觉基线（[深色](visuals/0.4.0/tray-dark.html) · [浅色](visuals/0.4.0/tray-light.html)），将项目彻底转为纯 Windows 本机托盘毛玻璃软件（移除服务端密码登录页），聚焦 Codex、DeepSeek、MiMo 与 Google AI（严守官方允许方式：仅被动读取官方 `statusLine` 本机快照 + 官方网页入口）。进度与版本同步见 [GitHub Issue #10](https://github.com/Jellywang2025/Subscription-Inquiry-Item/issues/10)，单一集成交付见 [PR #11](https://github.com/Jellywang2025/Subscription-Inquiry-Item/pull/11)。
 
-本版按 [Orca 多会话编排规范](../docs/agents/orchestration.md) 在集成分支 `feat/windows-tray-0.4.0` 交付以下 5 张本地实施工单（初始仅 `01` 就绪，前置票按固定候选 SHA 经 `Codex ultra` 独立验收 PASS 后解锁依赖票）：
+本版按 [Orca 多会话编排规范](../docs/agents/orchestration.md) 在集成分支 `feat/windows-tray-0.4.0` 完成以下 5 张本地实施工单，全部 5 票均已通过 `Codex ultra` 独立验收与全量跨模块整体意图终审 `PASS`（最终代码候选 `aa799c0`，本地全量门禁 291 passed / 36 skipped / 0 failed）：
 
 | 本地工单 | 直接依赖 | 主验收编号 |
 | --- | --- | --- |
