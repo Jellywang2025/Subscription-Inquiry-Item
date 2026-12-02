@@ -4,9 +4,17 @@
 
 ## 个人订阅管理 0.4.0（Windows 本机托盘毛玻璃版）
 
-老板于 2026-12-02 确认将项目彻底转为纯 Windows 本机软件（移除服务端密码登录页），采用 Win32 托盘 + 轻量 C# WinExe + WebView2 + Windows 11 Desktop Acrylic（跟随系统深浅色自动切换、老系统实色降级），聚焦 Codex、DeepSeek、MiMo 与 Google AI（严守官方允许方式：仅被动读取官方 `statusLine` 本机快照 + 官方网页入口）。详见 [统一 Spec 0.4.0](implement/subscription-management.md)、[深色视觉基线](visuals/0.4.0/tray-dark.html) 与 [浅色视觉基线](visuals/0.4.0/tray-light.html)。
+老板于 2026-12-02 定稿 [统一 Spec 0.4.0](implement/subscription-management.md)（规格基线提交 `beaede5`）与双主题视觉基线（[深色](visuals/0.4.0/tray-dark.html) · [浅色](visuals/0.4.0/tray-light.html)），将项目彻底转为纯 Windows 本机托盘毛玻璃软件（移除服务端密码登录页），聚焦 Codex、DeepSeek、MiMo 与 Google AI（严守官方允许方式：仅被动读取官方 `statusLine` 本机快照 + 官方网页入口）。进度与版本同步见 [GitHub Issue #10](https://github.com/Jellywang2025/Subscription-Inquiry-Item/issues/10)。
 
-本版按 [Orca 多会话编排规范](../docs/agents/orchestration.md) 交付，阶段 1 两项有界 POC（Google `statusLine` 快照、Windows 托盘毛玻璃宿主）已完成隔离验证；待老板批准 0.4.0 正式规格与 5 票拆票计划后，落盘 `.scratch/0.4.0/issues/*.md` 并切出集成分支开工。
+本版按 [Orca 多会话编排规范](../docs/agents/orchestration.md) 在集成分支 `feat/windows-tray-0.4.0` 交付以下 5 张本地实施工单（初始仅 `01` 就绪，前置票按固定候选 SHA 经 `Codex ultra` 独立验收 PASS 后解锁依赖票）：
+
+| 本地工单 | 直接依赖 | 主验收编号 |
+| --- | --- | --- |
+| [01 本机免登录底座、同源安全边界与旧数据兼容](../.scratch/0.4.0/issues/01-local-noauth-security-base.md) | 无 | `AC-10` + 适配 `AC-02~08` |
+| [02 Codex 一键绑定本机已登录 CLI](../.scratch/0.4.0/issues/02-codex-local-bind.md) | 01 | `AC-11` |
+| [03 Google AI 官方状态栏只读快照与官方网页入口](../.scratch/0.4.0/issues/03-google-statusline-snapshot.md) | 01 | `AC-12` |
+| [04 托盘毛玻璃双主题浮窗前端 `/tray`](../.scratch/0.4.0/issues/04-tray-flyout-frontend.md) | 01 | `AC-13` |
+| [05 Windows 原生托盘宿主、系统主题联动、开机自启与统一门禁](../.scratch/0.4.0/issues/05-windows-native-tray-host.md) | 02、03、04 | `AC-14`、`AC-15` |
 
 ## 历史版本记录
 
