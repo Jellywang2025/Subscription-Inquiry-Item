@@ -14,13 +14,21 @@ from tests.contract.test_windows_tray_host import isolated_env
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="需要 Windows 原生托盘和隔离 Run 键")
-def test_registered_tray_starts_without_arguments_outside_repository(isolated_env: dict[str, str]) -> None:
+@pytest.mark.parametrize("other_checkout", [False, True], ids=["empty-cwd", "other-checkout"])
+def test_registered_tray_starts_without_arguments_outside_repository(
+    isolated_env: dict[str, str], other_checkout: bool,
+) -> None:
     with TemporaryDirectory(prefix="quota-tray-startup-") as directory:
         outside = Path(directory).resolve()
         assert not outside.is_relative_to(tray.ROOT.resolve()), "自启用例必须在仓库外构建"
         output = outside / "托盘 output"
         cwd = outside / "login cwd"
         cwd.mkdir()
+        if other_checkout:
+            package = cwd / "quota_dashboard"
+            package.mkdir()
+            (package / "__init__.py").touch()
+            (package / "__main__.py").write_text('raise SystemExit("启动了工作目录中的旧副本")\n', encoding="utf-8")
         subprocess.run(
             ["pwsh", "-NoProfile", "-File", str(tray.BUILD), "-OutputDirectory", str(output)],
             cwd=cwd, check=True, capture_output=True, timeout=240,

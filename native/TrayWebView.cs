@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Threading.Tasks;
@@ -16,6 +17,8 @@ internal sealed class TrayWebView : IDisposable
     private TaskCompletionSource<string> externalReply;
     private TaskCompletionSource<bool> navigationReply;
     private TaskCompletionSource<bool> popupReply;
+    private TaskCompletionSource<int> refreshReply;
+    private string refreshId;
     private bool disposed;
 
     internal TrayWebView(string origin, Action escape, Func<string, string> openExternal, Action<string> failed)
@@ -127,6 +130,11 @@ internal sealed class TrayWebView : IDisposable
         object action, target;
         if (message == null || !message.TryGetValue("type", out action)) return;
         if (Equals(action, "ready")) ready.TrySetResult(true);
+        object id, status;
+        if (Equals(action, "refresh-complete") && refreshReply != null
+            && message.TryGetValue("id", out id) && Equals(id, refreshId)
+            && message.TryGetValue("status", out status) && status is int)
+            refreshReply.TrySetResult((int)status);
         if (Equals(action, "openExternal") && message.TryGetValue("url", out target))
         {
             string opened = openExternal(target as string);
@@ -160,7 +168,51 @@ internal sealed class TrayWebView : IDisposable
 
     internal Task ReloadCacheAsync()
     {
-        return ActiveView.ExecuteScriptAsync("loadCache().catch(showCacheError);");
+        return ActiveView.ExecuteScriptAsync("void reloadCache(true);");
+    }
+
+    internal async Task<int> RefreshAsync()
+    {
+        if (refreshReply != null) return await refreshReply.Task;
+        var reply = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        refreshReply = reply;
+        refreshId = Guid.NewGuid().ToString("N");
+        try
+        {
+            try
+            {
+                ActiveView.PostWebMessageAsJson(Program.Json.Serialize(new { type = "refresh", id = refreshId }));
+                return await WithTimeout(reply.Task, "WebView2 未回报刷新结果。", 45);
+            }
+            catch (Exception error) { Debug.WriteLine(error); }
+
+            if (!disposed)
+            {
+                try
+                {
+                    await WithTimeout(ActiveView.ExecuteScriptAsync("showRefreshFailure();"), "无法显示页内刷新提示。", 2);
+                }
+                catch (Exception noticeError) { Debug.WriteLine(noticeError); }
+            }
+            return 0;
+        }
+        finally
+        {
+            // 失败或关闭时也释放同时等待本次刷新的菜单调用方。
+            reply.TrySetResult(0);
+            refreshReply = null;
+            refreshId = null;
+        }
+    }
+
+    internal async Task<object> ReadTrayContentAsync()
+    {
+        const string script = "({ cards: document.getElementById('cards').innerText, "
+            + "notice: document.getElementById('refresh-notice').innerText, "
+            + "noticeVisible: !document.getElementById('refresh-notice').hidden, documentStart: performance.timeOrigin, "
+            + "refreshRequests: performance.getEntriesByName(location.origin + '/api/refresh', 'resource').length })";
+        return Program.Json.DeserializeObject(await ActiveView.ExecuteScriptAsync(script))
+            ?? new { error = "托盘页面内容尚未就绪。" };
     }
 
     internal async Task<string> ProbeExternalAsync(string target)
@@ -211,6 +263,7 @@ internal sealed class TrayWebView : IDisposable
         if (externalReply != null) externalReply.TrySetCanceled();
         if (navigationReply != null) navigationReply.TrySetCanceled();
         if (popupReply != null) popupReply.TrySetCanceled();
+        if (refreshReply != null) refreshReply.TrySetResult(0);
         if (controller == null) return;
         controller.Close();
         controller = null;

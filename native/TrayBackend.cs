@@ -99,30 +99,6 @@ internal sealed class TrayBackend : IDisposable
         return prefix.ToString().Trim();
     }
 
-    internal Task<int> RefreshAsync()
-    {
-        return Task.Run(() =>
-        {
-            var request = LocalRequest("/api/refresh");
-            request.Method = "POST";
-            request.ContentLength = 0;
-            request.Timeout = 30000;
-            try
-            {
-                using (var response = (HttpWebResponse)request.GetResponse())
-                    return (int)response.StatusCode;
-            }
-            catch (WebException error)
-            {
-                using (var response = error.Response as HttpWebResponse)
-                {
-                    if (response == null) throw;
-                    return (int)response.StatusCode;
-                }
-            }
-        });
-    }
-
     private HttpWebRequest LocalRequest(string path)
     {
         var request = (HttpWebRequest)WebRequest.Create(Origin + path);
@@ -146,9 +122,6 @@ internal sealed class TrayBackend : IDisposable
         for (var directory = new DirectoryInfo(executableDirectory); directory != null; directory = directory.Parent)
             if (ContainsProject(directory.FullName)) return directory.FullName;
 
-        string current = Environment.CurrentDirectory;
-        if (ContainsProject(current)) return current;
-
         string runtimeConfig = Path.Combine(executableDirectory, "QuotaTray.runtime.json");
         if (File.Exists(runtimeConfig))
         {
@@ -157,6 +130,9 @@ internal sealed class TrayBackend : IDisposable
             if (settings != null && settings.TryGetValue("repo_root", out value) && IsAbsoluteProject(value as string))
                 return Path.GetFullPath((string)value);
         }
+
+        string current = Environment.CurrentDirectory;
+        if (ContainsProject(current)) return current;
 
         throw new DirectoryNotFoundException("找不到 quota_dashboard。请重新构建以生成有效的 QuotaTray.runtime.json。");
     }

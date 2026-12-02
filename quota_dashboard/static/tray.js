@@ -21,6 +21,8 @@ let snapshot = null;
 let accountsUnavailable = false;
 let snapshotIssue = '';
 let expandedId;
+let pendingCache;
+let rereadCache = false;
 let pendingRefresh;
 
 function node(tag, className, text = '') {
@@ -272,9 +274,31 @@ function showCacheError() {
   showNotice('读取缓存失败，请稍后重试。');
 }
 
+function showRefreshFailure() {
+  showNotice('刷新失败，请稍后重试。');
+}
+
+function reloadCache(forReopen = false) {
+  if (pendingCache) {
+    // 展开时可能已经有旧读取在途，待其结束后合并执行一次更新的读取。
+    if (forReopen) rereadCache = true;
+    return pendingCache;
+  }
+  pendingCache = (async () => {
+    do {
+      rereadCache = false;
+      await loadCache().catch(showCacheError);
+    } while (rereadCache);
+  })().finally(() => {
+    pendingCache = null;
+  });
+  return pendingCache;
+}
+
 function refreshTray() {
   if (pendingRefresh) return pendingRefresh;
   pendingRefresh = (async () => {
+    let status = 0;
     try {
       await initialLoad;
       refreshButton.disabled = true;
@@ -282,11 +306,15 @@ function refreshTray() {
       refreshButton.setAttribute('aria-label', '刷新中');
       notice.hidden = true;
       try {
-        await request('/api/refresh', { method: 'POST', signal: AbortSignal.timeout(30000) });
+        const response = await fetch('/api/refresh', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(30000) });
+        status = response.status;
       } catch {
-        showNotice('刷新失败，请稍后重试。');
+        // 网络失败没有 HTTP 状态，保留 0 供宿主回执。
       }
-      await loadCache();
+      if (status !== 200) showRefreshFailure();
+      // 先等已有缓存读取结束，再读取本次手动刷新写回的数据。
+      await pendingCache;
+      await reloadCache();
     } catch {
       showCacheError();
     } finally {
@@ -295,6 +323,7 @@ function refreshTray() {
       refreshButton.setAttribute('aria-label', '立即刷新');
       pendingRefresh = null;
     }
+    return status;
   })();
   return pendingRefresh;
 }
@@ -327,13 +356,20 @@ cardList.addEventListener('click', event => {
 document.getElementById('manage').addEventListener('click', () => openExternal(managementUrl));
 refreshButton.addEventListener('click', refreshTray);
 
-// 原生菜单可执行 window.refreshTray() 或通过 WebView2 发送 {type: 'refresh'}。
+// 原生菜单与顶栏共用刷新请求，其请求 ID 用于回传 HTTP 状态。
 window.refreshTray = refreshTray;
 window.chrome?.webview?.addEventListener?.('message', event => {
-  if (event.data?.type === 'refresh') refreshTray();
+  if (event.data?.type !== 'refresh') return;
+  const { id } = event.data;
+  const result = refreshTray();
+  if (typeof id === 'string') result.then(status => postToHost({ type: 'refresh-complete', id, status }));
 });
 
-const initialLoad = loadCache().catch(showCacheError).then(() => {
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') reloadCache(!window.chrome?.webview);
+});
+
+const initialLoad = reloadCache().then(() => {
   refreshButton.disabled = false;
   postToHost({ type: 'ready' });
 });

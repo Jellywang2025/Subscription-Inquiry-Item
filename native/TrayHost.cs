@@ -28,7 +28,6 @@ internal sealed partial class TrayHost : Form
     private int registrations, backdrop, exitCode, dpi = 96;
     private string surfaceColor;
     private long nextRegistration;
-    private Task<int> pendingRefresh;
 
     internal TrayHost(HostOptions options, EventWaitHandle activation)
     {
@@ -95,7 +94,7 @@ internal sealed partial class TrayHost : Form
         await ApplySettingsAsync();
         ready = true;
         RenderVisibility();
-        if (refreshWhenReady) await RefreshOnceAsync();
+        if (refreshWhenReady) await webview.RefreshAsync();
     }
 
     private void OnTick()
@@ -173,12 +172,19 @@ internal sealed partial class TrayHost : Form
             PositionFlyout();
             webview.Show(true);
             Show();
+            ReloadVisibleCache();
         }
         if (!options.Controlled)
         {
             NativeMethods.SetForegroundWindow(Handle);
             webview.Focus();
         }
+    }
+
+    private async void ReloadVisibleCache()
+    {
+        try { await webview.ReloadCacheAsync(); }
+        catch (Exception error) { Debug.WriteLine(error); }
     }
 
     private void Escape()
@@ -347,9 +353,10 @@ internal sealed partial class TrayHost : Form
     {
         if (closing) return;
         Escape();
+        uint command = 0;
         try
         {
-            uint command = ShowNativeMenu(point);
+            command = ShowNativeMenu(point);
             if (command == 0)
             {
                 var icon = IconData();
@@ -357,7 +364,11 @@ internal sealed partial class TrayHost : Form
             }
             else await RunMenuAsync((int)command);
         }
-        catch (Exception error) { if (!closing) ShowError(error.Message); }
+        catch (Exception error)
+        {
+            if (command == 1) Debug.WriteLine(error);
+            else if (!closing) ShowError(error.Message);
+        }
     }
 
     private uint ShowNativeMenu(Point point)
@@ -393,7 +404,7 @@ internal sealed partial class TrayHost : Form
                 RenderVisibility();
                 // 初始化期间的点击等待后端和页面就绪，由 StartAsync 接力执行。
                 if (!ready) { refreshWhenReady = true; return null; }
-                return new { refresh_status = await RefreshOnceAsync() };
+                return new { refresh_status = await webview.RefreshAsync() };
             case 2:
                 if (webview == null) { ShowError("本机服务仍在启动，请稍后打开配置管理。"); return null; }
                 return new { browser_url = OpenExternal(TrayPolicy.SettingsUrl(backend.Origin)) };
@@ -406,27 +417,6 @@ internal sealed partial class TrayHost : Form
             default:
                 throw new ArgumentException("未知的托盘菜单项。");
         }
-    }
-
-    private Task<int> RefreshOnceAsync()
-    {
-        if (pendingRefresh == null) pendingRefresh = RefreshAndRenderAsync();
-        return pendingRefresh;
-    }
-
-    private async Task<int> RefreshAndRenderAsync()
-    {
-        try
-        {
-            int status = await backend.RefreshAsync();
-            if (!closing)
-            {
-                await webview.ReloadCacheAsync();
-                if (status != 200 && !options.Controlled) ShowError("刷新请求失败：" + status);
-            }
-            return status;
-        }
-        finally { pendingRefresh = null; }
     }
 
     private void ShowError(string message)

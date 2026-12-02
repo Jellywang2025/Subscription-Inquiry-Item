@@ -114,6 +114,8 @@ internal sealed partial class TrayHost
             case "state":
                 ApplyActivation();
                 break;
+            case "tray-content":
+                return await webview.ReadTrayContentAsync();
             default:
                 throw new ArgumentException("未知的回调操作：" + action);
         }
