@@ -249,6 +249,8 @@ def _store_token(account_id: str, access_token: str) -> None:
     for account in storage.load_accounts():
         if account.get("id") == account_id:
             account["token"] = access_token
+            # 设备码令牌独立于本机 CLI 登录，替换令牌时清除旧账户头。
+            account.pop("codex_account_id", None)
             account["connection"] = "connected"
             account["failed"] = False
             account["error"] = ""

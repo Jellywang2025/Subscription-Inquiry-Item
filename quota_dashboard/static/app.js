@@ -390,22 +390,32 @@ function edit(draftName) {
   }
   const provider = account?.provider || route.provider;
   const isCodex = provider === 'codex';
+  const canBindLocal = isCodex && !account;
   const credentialName = providers[provider]?.keyLabel || '';
   const hasKey = Boolean(account?.key_tail) || account?.connection === 'connected';
   const title = account ? '编辑订阅' : '添加订阅';
-  workspace.innerHTML = backLink() + heading(title, account ? `${providers[provider]?.name || provider} · ${account.name}` : '选择平台，填写您用于识别账号的名称。')
+  let intro = hasKey ? '填写并验证新密钥后，系统会替换当前密钥。' : '填写密钥并验证连接后保存。';
+  let connectionMethod = credentialName;
+  let saveLabel = '验证并保存';
+  if (isCodex) {
+    intro = canBindLocal ? '本机绑定可留空账号名称，默认使用「本机 Codex」。' : '可修改账号名称和续费信息。';
+    connectionMethod = canBindLocal ? '本机登录或官方设备码' : '官方设备码';
+    saveLabel = canBindLocal ? '保存并去授权' : '保存修改';
+  }
+  workspace.innerHTML = backLink() + heading(title, account ? `${providers[provider]?.name || provider} · ${account.name}` : '选择平台和连接方式。')
     + `<div class="form-layout">
       <form class="panel" id="account-form" autocomplete="off">
         <h2>账号配置</h2>
-        <p class="intro">${isCodex ? '保存账号后可进入设备码授权。' : hasKey ? '填写并验证新密钥后，系统会替换当前密钥。' : '填写密钥并验证连接后保存。'}</p>
+        <p class="intro">${intro}</p>
         <div class="form-fields">
           <label class="control">平台<select class="field" name="provider" aria-label="平台" ${account ? 'disabled' : ''}>${platformOptions(provider)}</select></label>
-          <label class="control">账号名称<input class="field" name="name" value="${h(draftName ?? account?.name)}" placeholder="自定名称" maxlength="50" required></label>
+          <label class="control">账号名称<input class="field" name="name" value="${h(draftName ?? account?.name)}" placeholder="自定名称" maxlength="50" ${canBindLocal ? '' : 'required'}></label>
           ${isCodex ? metadataFields(account) : `<label class="control full">${hasKey ? '新 ' : ''}${credentialName}<input class="field" name="key" type="password" placeholder="${hasKey ? '输入新密钥以替换' : '输入用于查询余额的密钥'}" maxlength="240" ${hasKey ? '' : 'required'}><small>${hasKey ? '留空可保留当前连接。' : '验证并保存后仅显示末四位。'}</small></label>`}
         </div>
         <div id="form-feedback" class="feedback" role="status" hidden></div>
         <div class="form-actions">
-          <button class="button primary" type="submit">${isCodex ? (account ? '保存修改' : '保存并去授权') : '验证并保存'}</button>
+          <button class="button ${canBindLocal ? '' : 'primary'}" type="submit">${saveLabel}</button>
+          ${canBindLocal ? '<button class="button primary" type="submit" data-bind-local>一键绑定本机已登录 Codex</button>' : ''}
           <a class="button" href="${h(href({ view: 'settings', ...settingsFilters }))}" data-back>取消</a>
         </div>
       </form>
@@ -413,7 +423,7 @@ function edit(draftName) {
         <h2>${hasKey ? '当前连接' : '连接方式'}</h2>
         <dl class="specimen"><dt>平台</dt><dd>${h(providers[provider]?.name || provider)}</dd>
           ${hasKey ? `${account?.key_tail ? `<dt>已保存密钥</dt><dd>•••• ${h(account.key_tail)}</dd>` : ''}<dt>连接状态</dt><dd>${status(account)}</dd><dt>更新时间</dt><dd>${showTime(account)}</dd>`
-            : `<dt>连接方式</dt><dd>${isCodex ? '官方设备码' : credentialName}</dd><dt>连接状态</dt><dd>待连接</dd>`}
+            : `<dt>连接方式</dt><dd>${connectionMethod}</dd><dt>连接状态</dt><dd>待连接</dd>`}
         </dl>
       </aside>
     </div>`;
@@ -680,19 +690,23 @@ workspace.addEventListener('submit', async (event) => {
   const input = new FormData(form);
   const previous = readAccount();
   const provider = previous?.provider || route.provider;
+  const submitter = event.submitter;
+  const localBind = submitter?.hasAttribute('data-bind-local');
   const name = input.get('name').trim();
   const key = (input.get('key') || '').trim();
   const feedback = form.querySelector('#form-feedback');
-  const submitButton = form.querySelector('button[type=submit]');
+  const submitButtons = [...form.querySelectorAll('button[type=submit]')];
 
-  if (!name) {
+  if (!name && !localBind) {
     feedback.className = 'feedback error';
     feedback.textContent = '请填写账号名称。';
     feedback.hidden = false;
+    form.elements.name.focus();
     return;
   }
 
   const payload = { provider, name };
+  if (localBind) payload.connection_method = 'local';
   if (provider === 'codex') {
     for (const field of ['plan', 'amount', 'currency', 'cycle', 'renewal']) {
       payload[field] = (input.get(field) || '').trim();
@@ -701,25 +715,30 @@ workspace.addEventListener('submit', async (event) => {
     payload.key = key;
   }
 
-  submitButton.disabled = true;
+  feedback.hidden = true;
+  submitButtons.forEach(button => { button.disabled = true; });
+  const submitLabel = submitter?.textContent;
+  if (localBind) submitter.textContent = '正在绑定…';
   try {
     const result = await apiFetch(previous ? `/api/accounts/${encodeURIComponent(previous.id)}` : '/api/accounts', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    announce('已保存订阅配置');
+    announce(localBind ? '已绑定本机 Codex' : '已保存订阅配置');
     await loadAccounts();
-    if (!previous && provider === 'codex' && result.account?.id) {
+    if (!form.isConnected) return;
+    if (!localBind && !previous && provider === 'codex' && result.account?.id) {
       navigate({ view: 'auth', id: result.account.id });
     } else {
       navigate({ view: 'settings', ...settingsFilters });
     }
   } catch (error) {
     feedback.className = 'feedback error';
-    feedback.textContent = `保存失败：${error.message}`;
+    feedback.textContent = `${localBind ? '绑定失败' : '保存失败'}：${error.message}`;
     feedback.hidden = false;
   } finally {
-    submitButton.disabled = false;
+    submitButtons.forEach(button => { button.disabled = false; });
+    if (localBind) submitter.textContent = submitLabel;
   }
 });
 

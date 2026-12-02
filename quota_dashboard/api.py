@@ -157,17 +157,21 @@ def _read_json_body(handler: BaseHTTPRequestHandler) -> dict[str, Any]:
 
 
 def serve_account_create(handler: BaseHTTPRequestHandler) -> None:
-    """POST /api/accounts：新增账号（密钥平台先验证后保存，Codex 无需密钥）。"""
+    """POST /api/accounts：新增账号，支持 Codex 本机绑定或设备码授权。"""
     try:
         payload = _read_json_body(handler)
         provider = str(payload.get("provider") or "").strip()
         name = str(payload.get("name") or "").strip()
         key = str(payload.get("key") or "").strip()
-        if not name:
-            raise accounts.AccountError("请填写账号名称。")
-        if provider not in accounts.DEVICE_PROVIDERS and not key:
-            raise accounts.AccountError("请填写密钥。")
-        account = accounts.create_account(provider, name, key, _metadata_from(payload))
+        metadata = _metadata_from(payload)
+        if provider == "codex" and payload.get("connection_method") == "local":
+            account = accounts.bind_local_codex(name, metadata)
+        else:
+            if not name:
+                raise accounts.AccountError("请填写账号名称。")
+            if provider not in accounts.DEVICE_PROVIDERS and not key:
+                raise accounts.AccountError("请填写密钥。")
+            account = accounts.create_account(provider, name, key, metadata)
     except accounts.AccountError as error:
         _send_json(handler, 400, {"status": "error", "error": str(error)})
         return
