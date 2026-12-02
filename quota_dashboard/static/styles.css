@@ -127,6 +127,12 @@ summary { font-size: 12px; font-weight: 650; color: inherit; }
 .panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(20px, 3vw, 34px); box-shadow: 0 7px 25px #26372808; min-width: 0; }
 .panel h2 { font-size: 20px; letter-spacing: -.02em; }
 .panel .intro { color: var(--muted); margin: 8px 0 20px; font-size: 14px; }
+.google-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.google-settings pre { margin: 8px 0 0; padding: 12px; max-height: 15rem; overflow: auto; background: var(--soft); border-radius: var(--small-radius); font-size: 13px; white-space: pre-wrap; }
+.google-snapshot-status:not(.issue) { color: var(--muted); }
+.google-buckets { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.google-buckets li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; overflow-wrap: anywhere; }
+.google-buckets span { color: var(--muted); }
 .form-fields { display: grid; gap: 18px; grid-template-columns: repeat(2, minmax(0,1fr)); }
 .control { display: grid; gap: 7px; font-size: 14px; font-weight: 650; min-width: 0; }
 .control small { font-weight: 400; }

@@ -15,6 +15,7 @@ let accountsError = '';
 let settingsFilters = { platform: '', q: '' };
 let cancellingFocus;
 let refreshInFlight = false;
+let stopGooglePolling;
 
 function escapeHtml(value = '') {
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -68,6 +69,16 @@ async function apiFetch(path, options = {}) {
   try { payload = await response.json(); } catch { /* 非 JSON 响应按空负载处理 */ }
   if (!response.ok) throw new Error(payload.error || `请求失败（HTTP ${response.status}）`);
   return payload;
+}
+
+async function copyText(text) {
+  if (!navigator.clipboard) return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 let accountsSnapshot = '';
@@ -209,12 +220,205 @@ function providerName(account) {
 
 const CLOCK_FORMAT = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const DAY_FORMAT = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+const FULL_CLOCK_FORMAT = new Intl.DateTimeFormat('zh-CN', {
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
 
-function displayClock(value) {
+function displayClock(value, full = false) {
   const time = new Date(value);
   if (Number.isNaN(time.getTime())) return '';
-  const clock = CLOCK_FORMAT.format(time);
-  return DAY_FORMAT.format(time) === DAY_FORMAT.format(new Date()) ? clock : `${DAY_FORMAT.format(time)} ${clock}`;
+  const clock = (full ? FULL_CLOCK_FORMAT : CLOCK_FORMAT).format(time);
+  const day = DAY_FORMAT.format(time);
+  return !full && day === DAY_FORMAT.format(new Date()) ? clock : `${day} ${clock}`;
+}
+
+const QUOTA_PERCENT_FORMAT = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumSignificantDigits: 6 });
+const GOOGLE_POLL_INTERVAL_MS = 3000;
+const GOOGLE_POLL_RETRY_MS = 10000;
+const GOOGLE_POLL_TIMEOUT_MS = 5000;
+const GOOGLE_SNAPSHOT_LABELS = {
+  ready: '已收到快照（最近一次）',
+  missing: '未收到快照',
+  invalid: '快照无法读取',
+};
+
+function googleSnapshotTime(value) {
+  return typeof value === 'string' ? displayClock(value, true) || value : '';
+}
+
+function googleResetDelay(seconds) {
+  const parts = [];
+  for (const [unit, size] of [['天', 86400], ['小时', 3600], ['分钟', 60], ['秒', 1]]) {
+    const amount = Math.floor(seconds / size);
+    if (amount) parts.push(`${amount} ${unit}`);
+    seconds %= size;
+  }
+  return parts.join(' ') || '0 秒';
+}
+
+function googleBucketRow([id, bucket]) {
+  const values = [];
+  if (bucket.disabled) values.push('已停用');
+  if (bucket.remaining_fraction !== undefined) {
+    values.push(`剩余 ${QUOTA_PERCENT_FORMAT.format(bucket.remaining_fraction)}`);
+  }
+  if (bucket.remaining_amount !== undefined) values.push(`剩余数量 ${bucket.remaining_amount}`);
+  if (values.length === 0) values.push('未提供余量');
+  if (bucket.reset_time) {
+    values.push(`${googleSnapshotTime(bucket.reset_time)} 重置`);
+  } else if (Number.isFinite(bucket.reset_in_seconds) && bucket.reset_in_seconds >= 0) {
+    values.push(`接收时距重置 ${googleResetDelay(bucket.reset_in_seconds)}`);
+  }
+  return `<li><strong>${h(id)}</strong><span>${h(values.join(' · '))}</span></li>`;
+}
+
+function googleSettings() {
+  return `<section class="panel google-settings" id="google-settings" aria-labelledby="google-settings-title">
+    <div class="code-head">
+      <h2 id="google-settings-title">Google AI（Antigravity）</h2>
+      <span class="status google-snapshot-status" id="google-snapshot-status" role="status">正在检查快照…</span>
+    </div>
+    <div id="google-snapshot-details" hidden>
+      <p class="muted">快照接收时间 <time id="google-snapshot-time"></time></p>
+      <ul id="google-snapshot-buckets" class="google-buckets" aria-label="已收到的额度桶"></ul>
+    </div>
+    <div id="google-statusline-setup" hidden>
+      <div class="code-head">
+        <p class="muted">将此片段合并到 Antigravity CLI 的设置 JSON。</p>
+        <div class="actions">
+          <output class="muted" id="google-copy-feedback"></output>
+          <button class="button" type="button" id="google-statusline-copy">复制配置</button>
+        </div>
+      </div>
+      <pre id="google-statusline-json"></pre>
+    </div>
+    <div id="google-official-links" class="actions" hidden>
+      <a class="button" id="google-one-credits" target="_blank" rel="noopener noreferrer">Google One AI 积分</a>
+      <a class="button" id="gemini-apps-usage" target="_blank" rel="noopener noreferrer">Gemini Apps 用量</a>
+      <span class="muted">在 Gemini Apps 中查看「设置 → 使用限额」</span>
+    </div>
+  </section>`;
+}
+
+function showGoogleStatus(status, label, ready) {
+  if (status.textContent !== label) status.textContent = label;
+  status.classList.toggle('issue', !ready);
+}
+
+function showGoogleSnapshot(view, snapshot) {
+  const ready = snapshot.state === 'ready';
+  showGoogleStatus(view.status, GOOGLE_SNAPSHOT_LABELS[snapshot.state], ready);
+  view.details.hidden = !ready;
+  if (ready) {
+    const { time, buckets } = view;
+    const clock = googleSnapshotTime(snapshot.observed_at);
+    if (time.dateTime !== snapshot.observed_at) time.dateTime = snapshot.observed_at;
+    if (time.textContent !== clock) time.textContent = clock;
+    const rows = Object.entries(snapshot.quota)
+      .filter(([, bucket]) => bucket && typeof bucket === 'object' && !Array.isArray(bucket))
+      .map(googleBucketRow).join('');
+    if (view.renderedRows !== rows) {
+      buckets.innerHTML = rows;
+      view.renderedRows = rows;
+    }
+  }
+
+  const config = snapshot.statusline_config ? JSON.stringify(snapshot.statusline_config, null, 2) : '';
+  if (view.frame.textContent !== config) {
+    view.frame.textContent = config;
+    view.copyFeedback.value = '';
+  }
+  view.setup.hidden = !config;
+
+  const official = snapshot.official_links;
+  const credits = official?.google_one_credits;
+  const gemini = official?.gemini_apps_usage;
+  view.links.hidden = !credits || !gemini;
+  if (credits && view.credits.getAttribute('href') !== credits) view.credits.href = credits;
+  if (gemini && view.gemini.getAttribute('href') !== gemini) view.gemini.href = gemini;
+}
+
+function startGooglePolling(section) {
+  const view = {
+    status: section.querySelector('#google-snapshot-status'),
+    details: section.querySelector('#google-snapshot-details'),
+    time: section.querySelector('#google-snapshot-time'),
+    buckets: section.querySelector('#google-snapshot-buckets'),
+    setup: section.querySelector('#google-statusline-setup'),
+    frame: section.querySelector('#google-statusline-json'),
+    copyFeedback: section.querySelector('#google-copy-feedback'),
+    links: section.querySelector('#google-official-links'),
+    credits: section.querySelector('#google-one-credits'),
+    gemini: section.querySelector('#gemini-apps-usage'),
+    renderedRows: '',
+  };
+  section.querySelector('#google-statusline-copy').addEventListener('click', () => copyGoogleStatusline(view));
+  let timer;
+  let request;
+
+  function stop() {
+    clearTimeout(timer);
+    request?.abort();
+    request = null;
+  }
+
+  async function poll() {
+    const controller = new AbortController();
+    request = controller;
+    const timeout = setTimeout(() => controller.abort(), GOOGLE_POLL_TIMEOUT_MS);
+    let error = '暂时无法检查快照';
+    try {
+      const snapshot = await apiFetch('/api/google/snapshot', { signal: controller.signal });
+      if (request !== controller) return;
+      const state = snapshot?.state;
+      const validState = typeof state === 'string' && Object.hasOwn(GOOGLE_SNAPSHOT_LABELS, state);
+      const quota = snapshot?.quota;
+      const validQuota = state !== 'ready' || (quota && typeof quota === 'object' && !Array.isArray(quota));
+      if (!validState || !validQuota) {
+        error = '快照响应格式有误';
+        return;
+      }
+      error = '暂时无法显示快照';
+      showGoogleSnapshot(view, snapshot);
+      error = '';
+    } catch {
+      // 读取或展示失败时保留当前快照，并继续尝试。
+    } finally {
+      clearTimeout(timeout);
+      if (request === controller) {
+        request = null;
+        if (section.isConnected) {
+          if (!document.hidden) timer = setTimeout(poll, error ? GOOGLE_POLL_RETRY_MS : GOOGLE_POLL_INTERVAL_MS);
+          if (error) {
+            const label = view.details.hidden ? error : `${error}，显示上次接收的数据`;
+            showGoogleStatus(view.status, label, false);
+          }
+        }
+      }
+    }
+  }
+
+  function syncVisibility() {
+    stop();
+    if (!document.hidden) poll();
+  }
+
+  document.addEventListener('visibilitychange', syncVisibility);
+  poll();
+  return () => {
+    document.removeEventListener('visibilitychange', syncVisibility);
+    stop();
+  };
+}
+
+async function copyGoogleStatusline({ frame, copyFeedback }) {
+  const config = frame.textContent;
+  if (!config) {
+    copyFeedback.value = '状态栏配置尚未加载';
+    return;
+  }
+  copyFeedback.value = '正在复制…';
+  copyFeedback.value = await copyText(config) ? '已复制配置' : '请选中配置手动复制';
 }
 
 function showTime(account) {
@@ -362,10 +566,13 @@ function landing() {
     ${settings ? `<section class="setting-row" aria-label="后台刷新">
       <div><h2>后台刷新</h2><p>服务器按此间隔在后台查询全部已连接账号，网页关闭后继续运行。</p><p class="muted" id="settings-note"></p></div>
       <label>刷新间隔<select class="field" id="refresh-interval">${refreshIntervalOptions()}</select></label>
-    </section>` : ''}
+    </section>${googleSettings()}` : ''}
   </div>`;
   renderResults();
-  if (settings) loadSettings();
+  if (settings) {
+    loadSettings();
+    stopGooglePolling = startGooglePolling(workspace.querySelector('#google-settings'));
+  }
 }
 
 function readAccount() {
@@ -525,6 +732,8 @@ function renderAuthorization(account, device) {
 
 function render() {
   stopAuthPolling();
+  stopGooglePolling?.();
+  stopGooglePolling = null;
   const active = route.view === 'overview' ? 'overview' : 'settings';
   document.querySelectorAll('nav a').forEach((link) => {
     if (link.dataset.page === active) link.setAttribute('aria-current', 'page');
@@ -627,16 +836,8 @@ async function handleAuthAction(action, trigger) {
   const account = readAccount();
   if (!account) return;
   if (action === 'copy') {
-    if (!navigator.clipboard) {
-      announce('请选中设备码复制');
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(workspace.querySelector('.code-value')?.textContent || '');
-      trigger.textContent = '已复制';
-    } catch {
-      announce('请选中设备码复制');
-    }
+    if (await copyText(workspace.querySelector('.code-value')?.textContent || '')) trigger.textContent = '已复制';
+    else announce('请选中设备码复制');
     return;
   }
   trigger.disabled = true;

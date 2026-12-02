@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler
 from typing import Any
 
 from . import accounts, codex_auth, scheduler, storage
-from .sources import codex, deepseek, mimo
+from .sources import codex, deepseek, google_snapshot, mimo
 from .sources.http import describe_query_error
 
 __all__ = [
@@ -28,6 +28,7 @@ __all__ = [
     "serve_deepseek_balance",
     "serve_mimo_balance",
     "serve_codex_usage",
+    "serve_google_snapshot",
     "describe_query_error",
 ]
 
@@ -116,6 +117,11 @@ def serve_codex_usage(handler: BaseHTTPRequestHandler) -> None:
         credential=codex.effective_token(),
         extra=lambda data: {"shared": codex.shared_quota_view(data)},
     )
+
+
+def serve_google_snapshot(handler: BaseHTTPRequestHandler) -> None:
+    """GET /api/google/snapshot：读取最近一次官方状态栏回调。"""
+    _send_json(handler, 200, google_snapshot.read_snapshot())
 
 
 def public_account(account: dict[str, Any]) -> dict[str, Any]:
@@ -331,6 +337,7 @@ SOURCE_QUERY_ROUTES: dict[str, Callable[[BaseHTTPRequestHandler], None]] = {
 ROUTES: dict[str, Callable[[BaseHTTPRequestHandler], None]] = {
     **SOURCE_QUERY_ROUTES,
     "/api/accounts": serve_accounts,
+    "/api/google/snapshot": serve_google_snapshot,
     "/api/settings": serve_settings,
 }
 
