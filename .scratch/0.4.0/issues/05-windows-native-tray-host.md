@@ -5,7 +5,7 @@
 - 验收编号 `AC-14`（Windows 原生托盘宿主生命周期、Acrylic、主题切换、防抖与开机自启）、`AC-15`（统一门禁与解锁桌面目视验收）
 - 直接依赖 [02 Codex 一键绑定本机已登录 CLI](02-codex-local-bind.md)、[03 Google AI 官方状态栏只读快照与官方网页入口](03-google-statusline-snapshot.md)、[04 托盘毛玻璃双主题浮窗前端 `/tray`](04-tray-flyout-frontend.md)
 - 初始状态 `ready-for-agent`（前置票 02 `11884b5`、03 `226094c`、04 `de2f2a1` 均已独立验收 PASS）
-- 交付状态 `verified-for-merge`（2026-12-02 固定候选 `ba3bb55` 经 `Codex ultra` 独立复验 PASS；跨模块终审两项体验偏差正在定向收尾，解锁桌面目视与实号 `agy 1.5.20` 对照留待真机复检）
+- 交付状态 `verified-for-merge`（2026-12-03 最终候选 `aa799c0` 经 `Codex ultra` 05 票独立复验 & 0.4.0 全量跨模块整体意图终审 PASS；解锁桌面目视与实号 `agy 1.5.20` 对照留待真机复检）
 
 ## 范围与文件所有权边界
 
@@ -41,10 +41,10 @@
 - [x] 左键开合、外部失焦、`Esc`（含 WebView2 焦点态）、托盘点击防抖、多屏/高 DPI 夹紧定位、Explorer 重启重建图标与单实例唤醒全部通过自动化验证。
 - [x] Win11 Desktop Acrylic 与系统圆角按系统深/浅主题实时切换（`WM_SETTINGCHANGE`），Win10/关闭透明分支准确退让为深/浅实色圆角，首次冷启动等 `/tray` 就绪后再展示。
 - [x] 右键菜单四项功能全部生效，「开机自动启动」默认关闭且在受控注册表路径切换准确；WebView2 拦截未授权跳转，仅白名单外链交系统默认浏览器打开。
-- [ ] 本地与 GitHub Actions `windows-tests` 全绿；老板完成解锁桌面实机目视验收与实号 `agy 1.5.20` 对照。（本地自动化 277 pass / 36 skip / 0 fail 已 PASS；CI、解锁桌面目视与实号对照待执行）
+- [ ] 本地与 GitHub Actions `windows-tests` 全绿；老板完成解锁桌面实机目视验收与实号 `agy 1.5.20` 对照。（本地自动化 291 pass / 36 skip / 0 fail 及跨模块终审均 PASS；线上 CI、解锁桌面目视与实号对照待验证）
 
 ## 交付回执
 
 - **红灯**：基线 `fcca250`（子会话 `t05-red-native-host`，`Codex ultra`），结论 **`RED_READY`**。新增 `tests/contract/test_windows_tray_host.py`（10/10 预期红灯，交接 SHA `99cb69e`）。
-- **编码与 OCR**：子会话 `t05-impl-native-host`（`Codex xhigh`），初版提交 `84450d1`（17 个文件，统一门禁 276 pass / 36 skip / 0 fail，OCR 17/17 零发现）；首轮 `Codex ultra` 独立验收（`t05-verify-native-host`）检出仓库外构建从非项目目录无参自启找不到 `quota_dashboard` 并判 `FAIL`；唤醒原编码子会话提交修复 `ba3bb55`（构建输出旁生成 `QuotaTray.runtime.json` + 回退定位 + 新增先红后绿回归 `tests/impl/test_tray_startup_outside_repo.py`；统一门禁 277 pass / 36 skip / 0 fail；OCR 复扫 5/5 零发现；残留进程 0）。
-- **独立复验**：固定候选 `ba3bb551c8b239f5363bc259b6678a33c3a7ff12` 在全新干净 worktree（`t040-final-review`，`Codex ultra`）完成 05 票复验，结论 **`05 票复验: PASS`**（`scripts/test.ps1 -TempRoot .tmp` 277 pass / 36 skip / 0 fail，定向 12/12 全通，残留进程 0，工作树零残留）。同会话跨模块终审检出 2 项跨模块体验偏差（持久浮窗重开未重读最新本地缓存、右键刷新非 200 弹系统弹窗），正在定向修复与终审复验中。
+- **编码与 OCR**：子会话 `t05-impl-native-host`（`Codex xhigh`），初版 `84450d1`（OCR 17/17 零发现）→ 仓库外开机自启修复 `ba3bb55`（OCR 5/5 零发现）→ 跨模块终审修复 `fcde1b1`（重开重读缓存、右键刷新 503 页内提示零弹窗、伴随配置优先级，OCR 7/7 零发现）→ 安全与并发封板加固 `95418be` → `aa799c0`（`CreateProcessW` 绝对路径防劫持、Junction & 8.3 物理目录别名排除、跨进程状态文件锁与锁内同账号局部合并防覆写，OCR 10/10 零发现）。
+- **独立复验与全量跨模块整体意图终审**：固定最终候选 `aa799c06def5fba9b1ea8ef5cf73fcac86a2bd03` 在全新干净 worktree（`t040-final-review-r4`，`Codex ultra`）复审，结论 **`PASS`**。全部 5 份冻结契约 blob 零差异，`pyproject.toml` 运行依赖为 `[]`；`scripts/test.ps1 -TempRoot .tmp` 退出 0（**291 pass / 36 skip / 0 fail**）；定向 32/32 + 14/14 + 独立双进程并发 4/4 + 真实 NTFS 8.3 别名 4/4 全绿；残留进程 0、工作树零污染。线上 CI、解锁桌面目视与实号 `agy 1.5.20` 对照如实记作待验证。
