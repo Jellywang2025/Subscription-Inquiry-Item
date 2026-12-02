@@ -19,8 +19,25 @@ internal sealed class BackendProcess : IDisposable
     internal StreamReader Output { get; private set; }
     internal StreamReader Errors { get; private set; }
 
+    internal static string NormalizeAbsolutePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.IndexOf('"') >= 0) return null;
+        try
+        {
+            // C:foo 和 \foo 有根标记，但仍依赖进程工作目录。
+            return Path.GetPathRoot(path).Length < 3 ? null : Path.GetFullPath(path);
+        }
+        catch (ArgumentException) { return null; }
+        catch (NotSupportedException) { return null; }
+        catch (PathTooLongException) { return null; }
+    }
+
     internal BackendProcess(string executable, string arguments, string directory)
     {
+        executable = NormalizeAbsolutePath(executable);
+        if (executable == null || !File.Exists(executable))
+            throw new ArgumentException("Python 解释器必须是现有文件的绝对路径。");
+
         job = CreateJobObject(IntPtr.Zero, null);
         try
         {
@@ -30,7 +47,6 @@ internal sealed class BackendProcess : IDisposable
             if (!SetInformationJobObject(job, 9, ref limits, (uint)Marshal.SizeOf(typeof(ExtendedLimits))))
                 throw new Win32Exception();
 
-            if (executable.IndexOf('"') >= 0) throw new ArgumentException("Python 解释器路径无效。");
             using (var input = new Pipe(true))
             using (var output = new Pipe(false))
             using (var errors = new Pipe(false))
@@ -46,7 +62,7 @@ internal sealed class BackendProcess : IDisposable
 
                 var command = new StringBuilder("\"" + executable + "\" " + arguments);
                 ProcessInfo info;
-                if (!CreateProcess(null, command, IntPtr.Zero, IntPtr.Zero, true, StartSuspended | NoConsole,
+                if (!CreateProcessW(executable, command, IntPtr.Zero, IntPtr.Zero, true, StartSuspended | NoConsole,
                     IntPtr.Zero, directory, ref startup, out info))
                     throw new Win32Exception();
 
@@ -200,8 +216,8 @@ internal sealed class BackendProcess : IDisposable
     private static extern bool CreatePipe(out SafeFileHandle read, out SafeFileHandle write, ref SecurityAttributes attributes, uint size);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetHandleInformation(SafeFileHandle handle, uint mask, uint flags);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool CreateProcess(string app, StringBuilder command, IntPtr processAttributes, IntPtr threadAttributes,
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern bool CreateProcessW(string applicationName, StringBuilder command, IntPtr processAttributes, IntPtr threadAttributes,
         bool inheritHandles, uint flags, IntPtr environment, string directory, ref StartupInfo startup, out ProcessInfo info);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint ResumeThread(SafeFileHandle thread);

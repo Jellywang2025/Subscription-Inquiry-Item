@@ -3,7 +3,36 @@
 param([string]$OutputDirectory = (Join-Path $PSScriptRoot '.build'))
 
 $ErrorActionPreference = 'Stop'
+
+function Find-PythonExecutable([string]$RepoRoot) {
+    $configured = $env:QUOTA_TRAY_PYTHON
+    if (-not [string]::IsNullOrWhiteSpace($configured)) {
+        if (-not [IO.Path]::IsPathFullyQualified($configured) -or -not [IO.File]::Exists($configured)) {
+            throw 'QUOTA_TRAY_PYTHON 必须指向现有 Python 解释器的绝对路径。'
+        }
+        return [IO.Path]::GetFullPath($configured)
+    }
+
+    $venvPython = Join-Path $RepoRoot '.venv/Scripts/python.exe'
+    if ([IO.File]::Exists($venvPython)) { return $venvPython }
+
+    $cwd = [IO.Path]::TrimEndingDirectorySeparator($ExecutionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath)
+    foreach ($entry in ($env:PATH -split [IO.Path]::PathSeparator)) {
+        $directory = $entry.Trim().Trim('"')
+        if (-not [IO.Path]::IsPathFullyQualified($directory)) { continue }
+        try { $directory = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($directory)) }
+        catch [ArgumentException] { continue }
+        catch [NotSupportedException] { continue }
+        catch [IO.PathTooLongException] { continue }
+        if ($directory -eq $cwd) { continue }
+        $candidate = [IO.Path]::Combine($directory, 'python.exe')
+        if ([IO.File]::Exists($candidate)) { return $candidate }
+    }
+}
+
 $outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$python = Find-PythonExecutable $repoRoot
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
     throw '需要 Windows 自带的 64 位 .NET Framework C# 编译器。'
@@ -55,7 +84,8 @@ $sources = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File | Sor
     /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll @sources
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-@{ repo_root = $repoRoot } | ConvertTo-Json -Compress |
+$runtime = @{ repo_root = $repoRoot }
+if ($python) { $runtime.python_executable = $python }
+$runtime | ConvertTo-Json -Compress |
     Set-Content -LiteralPath (Join-Path $outputPath 'QuotaTray.runtime.json') -Encoding utf8
 Write-Output $exe

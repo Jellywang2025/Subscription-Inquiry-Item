@@ -19,13 +19,9 @@ internal sealed class TrayBackend : IDisposable
 
     internal async Task StartAsync(HostOptions options)
     {
-        string root = FindProject(options.RepoRoot);
-        string python = options.Python;
-        if (python == null)
-        {
-            python = Path.Combine(root, ".venv", "Scripts", "python.exe");
-            if (!File.Exists(python)) python = "python.exe";
-        }
+        var settings = new Lazy<Dictionary<string, object>>(ReadRuntimeSettings);
+        string root = FindProject(options.RepoRoot, settings);
+        string python = FindPython(options.Python, root, settings);
 
         string arguments = "-B -E -X utf8 -m quota_dashboard --tray-backend --port "
             + options.Port.ToString(CultureInfo.InvariantCulture);
@@ -109,12 +105,46 @@ internal sealed class TrayBackend : IDisposable
         return request;
     }
 
-    private static string FindProject(string explicitRoot)
+    private static string FindPython(string explicitPath, string root, Lazy<Dictionary<string, object>> settings)
+    {
+        string configured = explicitPath ?? Environment.GetEnvironmentVariable("QUOTA_TRAY_PYTHON");
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            string path = ExistingFile(configured);
+            if (path != null) return path;
+            throw new FileNotFoundException("--python 或 QUOTA_TRAY_PYTHON 必须指向现有 Python 解释器的绝对路径。");
+        }
+
+        string python = ExistingFile(Path.Combine(root, ".venv", "Scripts", "python.exe"));
+        if (python != null) return python;
+        python = ExistingFile(RuntimePath(settings.Value, "python_executable"));
+        if (python != null) return python;
+
+        string current = Environment.CurrentDirectory.TrimEnd('\\', '/');
+        foreach (string entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+        {
+            string directory = BackendProcess.NormalizeAbsolutePath(entry.Trim().Trim('"'));
+            if (directory == null || string.Equals(directory.TrimEnd('\\', '/'), current, StringComparison.OrdinalIgnoreCase))
+                continue;
+            python = ExistingFile(Path.Combine(directory, "python.exe"));
+            if (python != null) return python;
+        }
+        throw new FileNotFoundException("找不到 Python 解释器的有效绝对路径。请安装 Python 3.12+，或通过 --python 指定解释器。");
+    }
+
+    private static string ExistingFile(string path)
+    {
+        string absolutePath = BackendProcess.NormalizeAbsolutePath(path);
+        return File.Exists(absolutePath) ? absolutePath : null;
+    }
+
+    private static string FindProject(string explicitRoot, Lazy<Dictionary<string, object>> settings)
     {
         string configuredRoot = explicitRoot ?? Environment.GetEnvironmentVariable("QUOTA_TRAY_REPO_ROOT");
         if (!string.IsNullOrWhiteSpace(configuredRoot))
         {
-            if (IsAbsoluteProject(configuredRoot)) return Path.GetFullPath(configuredRoot);
+            string project = BackendProcess.NormalizeAbsolutePath(configuredRoot);
+            if (project != null && ContainsProject(project)) return project;
             throw new DirectoryNotFoundException("指定的仓库根目录必须为绝对路径，且包含 quota_dashboard/__main__.py。");
         }
 
@@ -122,14 +152,8 @@ internal sealed class TrayBackend : IDisposable
         for (var directory = new DirectoryInfo(executableDirectory); directory != null; directory = directory.Parent)
             if (ContainsProject(directory.FullName)) return directory.FullName;
 
-        string runtimeConfig = Path.Combine(executableDirectory, "QuotaTray.runtime.json");
-        if (File.Exists(runtimeConfig))
-        {
-            var settings = Program.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(runtimeConfig));
-            object value;
-            if (settings != null && settings.TryGetValue("repo_root", out value) && IsAbsoluteProject(value as string))
-                return Path.GetFullPath((string)value);
-        }
+        string runtimeRoot = BackendProcess.NormalizeAbsolutePath(RuntimePath(settings.Value, "repo_root"));
+        if (runtimeRoot != null && ContainsProject(runtimeRoot)) return runtimeRoot;
 
         string current = Environment.CurrentDirectory;
         if (ContainsProject(current)) return current;
@@ -142,10 +166,20 @@ internal sealed class TrayBackend : IDisposable
         return File.Exists(Path.Combine(root, "quota_dashboard", "__main__.py"));
     }
 
-    private static bool IsAbsoluteProject(string root)
+    private static Dictionary<string, object> ReadRuntimeSettings()
     {
-        // 排除 C:folder 和 \folder 这类仍依赖进程工作目录的 Windows 路径。
-        return !string.IsNullOrWhiteSpace(root) && Path.GetPathRoot(root).Length >= 3 && ContainsProject(root);
+        string config = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "QuotaTray.runtime.json");
+        try { return Program.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(config)); }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+        catch (ArgumentException) { return null; }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    private static string RuntimePath(Dictionary<string, object> settings, string key)
+    {
+        object value;
+        return settings != null && settings.TryGetValue(key, out value) ? value as string : null;
     }
 
     public void Dispose()

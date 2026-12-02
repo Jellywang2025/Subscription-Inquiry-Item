@@ -32,9 +32,9 @@ pwsh -NoProfile -File native/build.ps1
 .\native\.build\QuotaTray.exe
 ```
 
-此后双击 `native\.build\QuotaTray.exe` 即可启动。点击通知区域图标查看额度，右键可立即刷新、打开配置管理、启用开机自动启动或退出。宿主负责启动和停止回环 Python 服务，再次启动会打开已有托盘浮窗。宿主优先使用项目 `.venv` 中的 Python，其次查找 `python.exe`。也可用 `--python` 指定解释器路径。
+此后双击 `native\.build\QuotaTray.exe` 即可启动。点击通知区域图标查看额度，右键可立即刷新、打开配置管理、启用开机自动启动或退出。宿主负责启动和停止回环 Python 服务，再次启动会打开已有托盘浮窗。宿主按顺序查找 `--python` 或 `QUOTA_TRAY_PYTHON` 指定的解释器绝对路径、项目 `.venv` 中的 Python、构建时记录的解释器，以及 `PATH` 中位于其他绝对目录的 `python.exe`。
 
-使用 `-OutputDirectory` 构建到仓库外时，与 `QuotaTray.exe` 同目录的 `QuotaTray.runtime.json` 会记录仓库根目录，供双击启动和 Windows 开机自启使用。请保留伴随配置，移动仓库后重新构建。手动启动时也可以用 `--repo-root` 或 `QUOTA_TRAY_REPO_ROOT` 指定仓库根目录的绝对路径。
+与 `QuotaTray.exe` 同目录的 `QuotaTray.runtime.json` 会记录仓库根目录及构建时找到的解释器绝对路径。通过 `-OutputDirectory` 构建到仓库外时，请保留伴随配置供双击启动和 Windows 开机自启使用。移动仓库后重新构建，或用 `--repo-root` 或 `QUOTA_TRAY_REPO_ROOT` 指定仓库根目录的绝对路径。
 
 Windows 11 Build 22621 起，启用系统透明效果时显示 Desktop Acrylic。Windows 10、较早的 Windows 11 或关闭透明效果时显示随系统主题切换的实色圆角。可通过 `QuotaTray.exe --solid` 主动使用实色。
 
