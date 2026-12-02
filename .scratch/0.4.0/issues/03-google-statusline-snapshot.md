@@ -5,6 +5,7 @@
 - 验收编号 `AC-12`（Google AI 官方 `statusLine` 被动本地只读快照与官方网页查看入口）
 - 直接依赖 [01 本机免登录底座、同源安全边界与旧数据兼容](01-local-noauth-security-base.md)
 - 初始状态 `ready-for-agent`（前置票 01 候选 `d50b503` 已独立验收 PASS）
+- 交付状态 `verified-for-merge`（2026-12-02 固定候选 `226094c` 经 `Codex ultra` 独立验收 PASS；封板前实号 `agy 1.5.20` 桶名对照保留给老板实机核验）
 
 ## 范围与文件所有权边界
 
@@ -33,12 +34,14 @@
 
 ## 通过条件
 
-- [ ] 伴随脚本按字段白名单原子落盘，邮箱/对话/凭据/未知字段均未写入快照文件；畸形输入或空额度不破坏已有有效快照。
-- [ ] 后端只读解析并返回所有官方 `quota` 桶余量、重置时间及「快照接收时间」；重复读取、刷新或重开页面均不推进接收时间；支持真实 `0%` 与停用桶状态。
-- [ ] 配置管理页提供含 `stack_with_default: true` 的官方 `statusLine` JSON 一键复制与本机快照状态检测，不修改用户真实 `agy` 配置，全链路零调用 `agy`、零读取 Google 凭据。
-- [ ] Google One AI 积分（`https://one.google.com/ai/activity`）与 Gemini Apps（`https://gemini.google.com/`，附「设置 → 使用限额」提示）均以官方网页入口呈现。
-- [ ] 统一入口 `pwsh -NoProfile -File scripts/test.ps1` 全绿。
+- [x] 伴随脚本按字段白名单原子落盘，邮箱/对话/凭据/未知字段均未写入快照文件；畸形输入或空额度不破坏已有有效快照。
+- [x] 后端只读解析并返回所有官方 `quota` 桶余量、重置时间及「快照接收时间」；重复读取、刷新或重开页面均不推进接收时间；支持真实 `0%` 与停用桶状态。
+- [x] 配置管理页提供含 `stack_with_default: true` 的官方 `statusLine` JSON 一键复制与本机快照状态检测，不修改用户真实 `agy` 配置，全链路零调用 `agy`、零读取 Google 凭据。
+- [x] Google One AI 积分（`https://one.google.com/ai/activity`）与 Gemini Apps（`https://gemini.google.com/`，附「设置 → 使用限额」提示）均以官方网页入口呈现。
+- [x] 统一入口 `pwsh -NoProfile -File scripts/test.ps1` 全绿。
 
 ## 交付回执
 
-- 等待前置票 01 独立验收通过。
+- **红灯与剪贴板夹具维护**：基线 `d07e8e3`（子会话 `t03-red-google-snap`，`Codex ultra`），结论 **`RED_READY`**。新增 `tests/contract/test_google_statusline_snapshot.py`（13/13 预期红灯，提交 `6661def` → 集成 `948c6f9`）；同测试官单独交付 Chrome 158 剪贴板注入 `Page.enable` 夹具维护（`7a4c819` → 集成 `2775b5b`）。
+- **编码与 OCR**：子会话 `t03-impl-google-snap`（`Codex xhigh`），提交 `70c3642`（集成候选 `226094c`，6 个文件，红灯契约零差异）；实现侧 153 passed；OCR v1.14.3（`deepseek-flash`）覆盖 6/6 文件，处置发现后复扫 **0 发现**。
+- **独立验收**：固定候选 `226094cbd796b3ac7cb2d389e84c04b7d0dfded5` 在全新干净 worktree（`t0304-verify`，`Codex ultra`）复验，结论 **`03: PASS`**。`scripts/test.ps1 -TempRoot .tmp` 退出 0（**263 pass / 36 skip / 0 fail**）；定向 `AC-12` 13/13 全通，生成命令经 `cmd /d /c` 实测写入隔离快照退出 0，零调用 `agy.exe`、零改写 `~/.agy`、零读取 Google 凭据；工作树零残留。封板前真实 `agy 1.5.20` 桶名对照留待老板实机运行。
