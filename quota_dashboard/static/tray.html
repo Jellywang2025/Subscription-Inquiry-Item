@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>订阅用量</title>
+  <link rel="stylesheet" href="/tray.css">
+  <script src="/tray.js" defer></script>
+</head>
+<body>
+  <main class="flyout" aria-labelledby="tray-title">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dial" aria-hidden="true"></span>
+        <h1 id="tray-title">订阅用量</h1>
+      </div>
+      <div class="actions">
+        <span id="sync-time" class="sync-time" aria-live="polite">读取中…</span>
+        <button id="refresh" class="icon-button" type="button" title="立即刷新" aria-label="立即刷新" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+        <button id="manage" class="icon-button" type="button" title="配置管理" aria-label="配置管理">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+    <p id="refresh-notice" class="notice" role="status" hidden></p>
+    <div id="cards" class="cards" aria-busy="true"></div>
+  </main>
+
+  <template id="card-template">
+    <article class="card">
+      <button class="summary" type="button" aria-expanded="false">
+        <span class="card-head">
+          <span class="identity">
+            <span class="dot" aria-hidden="true"></span>
+            <span class="provider"></span>
+            <span class="name subtext"></span>
+          </span>
+          <span class="card-side">
+            <span class="summary-value"></span>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </span>
+        </span>
+        <span class="metrics" hidden></span>
+        <span class="card-notice" hidden></span>
+      </button>
+      <div class="details" hidden><div class="detail-list"></div></div>
+    </article>
+  </template>
+</body>
+</html>

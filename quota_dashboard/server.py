@@ -73,6 +73,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         if writes_state and not self._has_local_source(authority):
             self.send_error(403, "Same-origin request required")
             return False
+        if self.command in {"GET", "HEAD"} and self._route_path == "/tray":
+            self.path = "/tray.html"
         return True
 
     def _has_local_source(self, authority: tuple[str, int]) -> bool:
