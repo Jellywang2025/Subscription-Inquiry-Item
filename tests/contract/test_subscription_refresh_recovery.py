@@ -14,7 +14,7 @@ import pytest
 from codex_device_source import FIRST, USAGE_BASE_PATH, USAGE_PATH, serve_codex_device
 from deepseek_source import BALANCE_PATH, BalanceReply, DeepSeekSource, Request, serve_deepseek
 from test_deepseek_balance import Browser, CNY, USD, balance, money, open_chrome, poll, run_dashboard
-from test_subscription_admin_entry import ADMIN_PASSWORD, OVERVIEW, SETTINGS, observe, sign_in, wait_for
+from test_subscription_admin_entry import OVERVIEW, SETTINGS, observe, open_entry, wait_for
 from test_subscription_codex_device_login import finish_authorization, refresh_now
 from test_subscription_codex_second_account import (
     add_account as add_codex,
@@ -54,7 +54,6 @@ UNAVAILABLE = "http://127.0.0.1:1"
 def dashboard(source: DeepSeekSource, tmp_path: Path, **upstream: str) -> Iterator[Browser]:
     env = {
         "QUOTA_STATE_FILE": str(tmp_path / "state.json"),
-        "QUOTA_ADMIN_PASSWORD": ADMIN_PASSWORD,
         "DEEPSEEK_API_KEY": "",
         "MIMO_API_KEY": "",
         "QUOTA_CODEX_ACCESS_TOKEN": "",
@@ -65,7 +64,7 @@ def dashboard(source: DeepSeekSource, tmp_path: Path, **upstream: str) -> Iterat
     env.update(upstream)
     with run_dashboard(source, tmp_path, **env) as origin, open_chrome(tmp_path) as browser:
         resize(browser, 1920, 1080)
-        sign_in(browser, origin, OVERVIEW)
+        open_entry(browser, origin, OVERVIEW)
         yield browser
 
 

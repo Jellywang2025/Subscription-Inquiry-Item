@@ -53,6 +53,29 @@ jobs:
           python-version: '3.12'
       - name: 安装锁定的开发依赖
         run: uv sync --locked --python 3.12
+      - name: 确保 WebView2 Evergreen Runtime 可用
+        shell: pwsh
+        run: |
+          # 默认背景色在 Runtime 137.0.3296.44 起可在创建控制器时设置。
+          $minimumRuntime = [version]'137.0.3296.44'
+          function Get-WebView2Version {
+            $client = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+            @( "HKLM:\SOFTWARE\WOW6432Node\$client", "HKCU:\SOFTWARE\$client" ) |
+              ForEach-Object { Get-ItemPropertyValue -LiteralPath $_ -Name pv -ErrorAction SilentlyContinue } |
+              Where-Object { $_ -and [version]$_ -ge $minimumRuntime } |
+              Select-Object -First 1
+          }
+          if (-not (Get-WebView2Version)) {
+            $installer = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer -TimeoutSec 60
+            $signature = Get-AuthenticodeSignature -LiteralPath $installer
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notlike '*O=Microsoft Corporation*') {
+              throw "WebView2 安装包签名校验失败 ($($signature.Status))"
+            }
+            $setup = Start-Process -FilePath $installer -ArgumentList '/silent', '/install' -WindowStyle Hidden -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw "WebView2 Runtime 安装失败。退出码 $($setup.ExitCode)" }
+            if (-not (Get-WebView2Version)) { throw "安装后未检测到 WebView2 Runtime $minimumRuntime 或更新版本。" }
+          }
       - name: 运行统一 Windows 测试入口
         shell: pwsh
         run: ./scripts/test.ps1

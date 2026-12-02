@@ -23,9 +23,22 @@ pwsh -NoProfile -File scripts/test.ps1 -TempRoot .tmp
 
 独立契约红灯（`red`）、独立验收（`verify`）与 PR 合并前跨模块终审均由父会话经 Orca 拉起全新干净 worktree 的 `Codex`（`gpt-6.2-sol` `ultra`）子会话执行，原始会话记录留存在本机 Orca 运行时，公开工单和 PR 只引用脱敏后的结论、固定 SHA 与证据摘要。详见 [Orca 编排规范](docs/agents/orchestration.md)。
 
-## 个人订阅额度看板
+## 个人订阅额度看板 0.4.0 · Windows 托盘
 
-Windows 本机双击 `start-dashboard.bat` 打开看板；服务已在运行时再次双击，直接打开同一看板。命令行等价入口为 `python -m quota_dashboard [--port N]`（默认端口 8765）。
+首次使用需在 Windows x64 安装 Python 3.12+、PowerShell 7 和 [WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) 137.0.3296.44 或更新版本。在仓库根目录构建一次，脚本会下载并校验锁定的 WebView2 SDK，再用 Windows 自带的 64 位 .NET Framework 编译器构建宿主。
+
+```powershell
+pwsh -NoProfile -File native/build.ps1
+.\native\.build\QuotaTray.exe
+```
+
+此后双击 `native\.build\QuotaTray.exe` 即可启动。点击通知区域图标查看额度，右键可立即刷新、打开配置管理、启用开机自动启动或退出。宿主负责启动和停止回环 Python 服务，再次启动会打开已有托盘浮窗。宿主按顺序查找 `--python` 或 `QUOTA_TRAY_PYTHON` 指定的解释器绝对路径、项目 `.venv` 中的 Python、构建时记录的解释器，以及 `PATH` 中位于其他绝对目录的 `python.exe`。
+
+与 `QuotaTray.exe` 同目录的 `QuotaTray.runtime.json` 会记录仓库根目录及构建时找到的解释器绝对路径。通过 `-OutputDirectory` 构建到仓库外时，请保留伴随配置供双击启动和 Windows 开机自启使用。移动仓库后重新构建，或用 `--repo-root` 或 `QUOTA_TRAY_REPO_ROOT` 指定仓库根目录的绝对路径。
+
+Windows 11 Build 22621 起，启用系统透明效果时显示 Desktop Acrylic。Windows 10、较早的 Windows 11 或关闭透明效果时显示随系统主题切换的实色圆角。可通过 `QuotaTray.exe --solid` 主动使用实色。
+
+只使用浏览器时，双击 `start-dashboard.bat` 或运行 `python -m quota_dashboard [--port N]`（默认 8765）。浏览器入口可复用同端口上通过健康探测的看板服务。托盘默认选择空闲回环端口，也可通过 `QuotaTray.exe --port N` 指定端口。
 
 技术栈：Python 3.12+ 标准库（无运行时第三方依赖），页面为原生 HTML/CSS/JS。本地开发先安装锁定的开发依赖，再从上面的统一入口执行检查：
 
@@ -37,4 +50,4 @@ pwsh -NoProfile -File scripts/test.ps1
 
 入口优先使用 `.venv\Scripts\python.exe`；受限沙箱不允许执行该解释器时，改用它从 uv 下载的 Python 3.12 裸解释器（按实际安装版本解析，不绑死补丁号），并通过 `PYTHONPATH` 复用 `.venv\Lib\site-packages` 中已装的依赖。
 
-浏览器契约用例需要 Chrome 和 Node.js 22+。契约用例位于 `tests/contract/`，从启动入口与本机服务验证 Spec 的 AC。实现侧用例位于 `tests/impl/`。
+浏览器契约用例需要 Chrome 和 Node.js 22+。原生托盘契约会在临时目录构建宿主、使用隔离的开机自启测试键和 WebView2 数据目录，并验证托盘窗口消息、主题回读与后端退出。实际桌面观感和真实键鼠操作需要在解锁桌面复验。契约用例位于 `tests/contract/`，实现侧用例位于 `tests/impl/`。

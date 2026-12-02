@@ -13,7 +13,7 @@ from codex_device_source import (
 from deepseek_source import DeepSeekSource, Request
 from test_codex_windows import has_percent
 from test_deepseek_balance import Browser, open_chrome, poll, run_dashboard, wait_for_new_clock_value
-from test_subscription_admin_entry import ADMIN_PASSWORD, OVERVIEW, SETTINGS, observe, open_entry, sign_in, wait_for
+from test_subscription_admin_entry import OVERVIEW, SETTINGS, observe, open_entry, wait_for
 from test_subscription_codex_device_login import (
     CONNECTED, WAITING, accounts, assert_auth_route, main_matches, refresh_now, set_field, visible_main,
 )
@@ -146,7 +146,7 @@ def test_ac02_ac05_ac06_add_reauthorize_and_delete_one_of_two_codex_accounts(tmp
         serve_codex_device(DEVICES) as source,
         run_dashboard(
             DeepSeekSource(unavailable), tmp_path,
-            QUOTA_STATE_FILE=str(state_file), QUOTA_ADMIN_PASSWORD=ADMIN_PASSWORD,
+            QUOTA_STATE_FILE=str(state_file),
             QUOTA_CODEX_AUTH_BASE_URL=source.origin, QUOTA_CODEX_BASE_URL=source.origin + USAGE_BASE_PATH,
             QUOTA_CODEX_ACCESS_TOKEN="", DEEPSEEK_API_KEY="", MIMO_API_KEY="", QUOTA_MIMO_BASE_URL=unavailable,
             CODEX_HOME=str(tmp_path / "codex-home"),
@@ -154,7 +154,7 @@ def test_ac02_ac05_ac06_add_reauthorize_and_delete_one_of_two_codex_accounts(tmp
         open_chrome(tmp_path) as browser,
     ):
         resize(browser, 1920, 1080)
-        sign_in(browser, origin, OVERVIEW)
+        open_entry(browser, origin, OVERVIEW)
         connected = re.compile(CONNECTED)
 
         id_a = add_account(browser, NAME_A, {NAME_A})

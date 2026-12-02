@@ -1,46 +1,44 @@
 """启动编排：探测已有看板、打开浏览器、启动本机服务。"""
 from __future__ import annotations
 
-import socket
+import json
+import os
+import sys
+import threading
 import webbrowser
+from http.client import HTTPConnection, HTTPException
 
-from .server import create_server
+from . import scheduler
+from .api import DASHBOARD_SERVICE
+from .server import LOOPBACK_ADDRESS, create_server
 
 
 def dashboard_url(port: int) -> str:
     """看板页面的本机地址。"""
-    return f"http://127.0.0.1:{port}/"
-
-
-def _probe(port: int, timeout: float) -> bytes | None:
-    """向登录页发起一次请求，返回响应字节；连接失败返回 None。"""
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=timeout) as sock:
-            sock.sendall(
-                f"GET /login HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode(
-                    "ascii"
-                )
-            )
-            chunks: list[bytes] = []
-            while True:
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                chunks.append(chunk)
-                if b"</html" in b"".join(chunks):
-                    break
-            return b"".join(chunks)
-    except OSError:
-        return None
+    return f"http://{LOOPBACK_ADDRESS}:{port}/"
 
 
 def is_dashboard_running(port: int, timeout: float = 1.0) -> bool:
-    """判断端口上是否已有本订阅管理服务在运行。"""
-    response = _probe(port, timeout)
-    if response is None:
+    """通过健康响应判断端口上是否已有本订阅管理服务。"""
+    connection = HTTPConnection(LOOPBACK_ADDRESS, port, timeout=timeout)
+    try:
+        connection.request("GET", "/api/health")
+        with connection.getresponse() as response:
+            if response.status != 200:
+                return False
+            health = json.loads(response.read(4096))
+            return (
+                isinstance(health, dict)
+                and health.get("service") == DASHBOARD_SERVICE
+                and health.get("status") == "ok"
+                and health.get("port") == port
+                and isinstance(health.get("identity"), str)
+                and bool(health["identity"])
+            )
+    except (OSError, HTTPException, ValueError):
         return False
-    status_line = response.split(b"\r\n", 1)[0]
-    return status_line.endswith(b"200 OK") and "订阅管理".encode("utf-8") in response
+    finally:
+        connection.close()
 
 
 def open_in_browser(url: str) -> bool:
@@ -66,8 +64,6 @@ def start(port: int) -> int:
             raise
         open_in_browser(url)
         return 0
-    from . import scheduler
-
     scheduler.REFRESHER.start()
     try:
         with httpd:
@@ -75,4 +71,28 @@ def start(port: int) -> int:
             httpd.serve_forever()
     finally:
         scheduler.REFRESHER.stop()
+    return 0
+
+
+def start_tray_backend(port: int) -> int:
+    """由托盘宿主通过私有管道启动，管道关闭时释放服务和调度器。"""
+    control_pipe = sys.stdin
+    if control_pipe is None or control_pipe.readline() != "start\n":
+        print("未收到有效的托盘宿主启动握手。", file=sys.stderr)
+        return 2
+
+    with create_server(port) as httpd:
+        def stop_when_host_exits() -> None:
+            try:
+                control_pipe.read()
+            finally:
+                httpd.shutdown()
+
+        scheduler.REFRESHER.start()
+        try:
+            print(json.dumps({"port": httpd.server_port, "pid": os.getpid(), "identity": httpd.identity}), flush=True)
+            threading.Thread(target=stop_when_host_exits, name="tray-host-pipe", daemon=True).start()
+            httpd.serve_forever(poll_interval=0.1)
+        finally:
+            scheduler.REFRESHER.stop()
     return 0

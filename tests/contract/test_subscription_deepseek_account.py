@@ -10,7 +10,7 @@ import pytest
 
 from deepseek_source import BALANCE_PATH, BalanceReply, DeepSeekSource, Request, serve_deepseek
 from test_deepseek_balance import Browser, CNY, USD, balance, money, open_chrome, poll, run_dashboard, success_time
-from test_subscription_admin_entry import ADMIN_PASSWORD, OVERVIEW, SETTINGS, observe, open_entry, sign_in, wait_for
+from test_subscription_admin_entry import OVERVIEW, SETTINGS, observe, open_entry, wait_for
 
 
 NAME = "青岚工作号"
@@ -92,14 +92,13 @@ def dashboard(zero_balance: bool, tmp_path: Path) -> Iterator[tuple[Browser, str
         run_dashboard(
             source, tmp_path,
             QUOTA_STATE_FILE=str(tmp_path / "state.json"),
-            QUOTA_ADMIN_PASSWORD=ADMIN_PASSWORD,
             DEEPSEEK_API_KEY="", MIMO_API_KEY="", QUOTA_CODEX_ACCESS_TOKEN="",
             QUOTA_CODEX_BASE_URL="http://127.0.0.1:1", QUOTA_MIMO_BASE_URL="http://127.0.0.1:1",
         ) as origin,
         open_chrome(tmp_path) as browser,
     ):
         resize(browser, 1920, 1080)
-        sign_in(browser, origin, OVERVIEW)
+        open_entry(browser, origin, OVERVIEW)
         yield browser, origin, source
 
 
@@ -115,7 +114,7 @@ def accounts(browser: Browser) -> list[dict[str, Any]]:
     )
     assert "exceptionDetails" not in result, "浏览器无法读取 GET /api/accounts"
     response = result["result"]["value"]
-    assert response["status"] == 200, f"登录后 GET /api/accounts 应可读取，实际 HTTP {response['status']}"
+    assert response["status"] == 200, f"GET /api/accounts 应可直接读取，实际 HTTP {response['status']}"
     assert all(key not in response["text"] for key in KEYS), "GET /api/accounts 泄漏完整测试密钥"
     payload = json.loads(response["text"])
     assert isinstance(payload.get("accounts"), list), "GET /api/accounts 应返回账号列表"

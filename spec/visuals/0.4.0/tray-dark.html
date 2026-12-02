@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>订阅用量托盘浮窗</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--background, #0f1720);
+    color: var(--foreground, #f4f5f5);
+    font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  }
+
+  #tray-mockup-040 {
+    --tm-ink: #f5f7f9;
+    --tm-sub: #c3cbd2;
+    --tm-muted: #93a0ac;
+    --tm-rule: rgba(255, 255, 255, 0.09);
+    --tm-hover: rgba(255, 255, 255, 0.055);
+    --tm-active: rgba(255, 255, 255, 0.09);
+    --tm-mint: #8ee0c8;
+    --tm-mint-soft: rgba(142, 224, 200, 0.14);
+    --tm-warn: #f0c27b;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 10px;
+    color: var(--tm-ink);
+    font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    font-variant-numeric: tabular-nums;
+    background:
+      radial-gradient(ellipse at 85% 42%, rgba(92, 134, 158, 0.45) 0%, transparent 58%),
+      radial-gradient(ellipse at 18% 82%, rgba(44, 96, 114, 0.42) 0%, transparent 55%),
+      linear-gradient(132deg, #101d28 0%, #1d3140 50%, #152532 100%);
+    user-select: none;
+  }
+
+  #tray-mockup-040 * {
+    box-sizing: border-box;
+  }
+
+  /* 桌面壁纸抽象折面，用于直观呈现毛玻璃透底 */
+  #tray-mockup-040 .tm-wall {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  #tray-mockup-040 .tm-ribbon {
+    position: absolute;
+    width: 115%;
+    height: 150%;
+    left: -28%;
+    top: 18%;
+    border-radius: 48%;
+    transform: rotate(-24deg);
+    background: linear-gradient(155deg, rgba(132, 178, 198, 0.34) 0%, rgba(56, 98, 120, 0.35) 26%, rgba(20, 40, 56, 0.6) 64%, rgba(94, 136, 154, 0.28) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 -10px 30px rgba(4, 12, 20, 0.35);
+  }
+
+  #tray-mockup-040 .tm-ribbon.r2 {
+    left: -8%;
+    top: 38%;
+    transform: rotate(-31deg);
+    background: linear-gradient(148deg, rgba(102, 166, 172, 0.3) 0%, rgba(36, 72, 92, 0.42) 32%, rgba(14, 28, 40, 0.72) 72%);
+  }
+
+  #tray-mockup-040 .tm-ribbon.r3 {
+    left: 16%;
+    top: 56%;
+    transform: rotate(-36deg);
+    background: linear-gradient(140deg, rgba(164, 202, 210, 0.26) 0%, rgba(72, 118, 134, 0.32) 28%, rgba(18, 34, 48, 0.6) 68%);
+  }
+
+  /* 桌面内容区：右下角对齐浮窗 */
+  #tray-mockup-040 .tm-desktop {
+    position: relative;
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-end;
+    min-height: 528px;
+    padding: 20px 12px 10px;
+  }
+
+  /* 毛玻璃主浮窗 */
+  #tray-mockup-040 .tm-flyout {
+    width: 356px;
+    max-width: 100%;
+    max-height: 492px;
+    display: flex;
+    flex-direction: column;
+    border-radius: 10px;
+    background: linear-gradient(145deg, rgba(36, 41, 47, 0.78), rgba(26, 30, 35, 0.74));
+    -webkit-backdrop-filter: blur(28px) saturate(135%);
+    backdrop-filter: blur(28px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+      0 18px 42px -10px rgba(0, 0, 0, 0.58),
+      0 2px 8px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0) scale(1);
+    transform-origin: bottom right;
+    transition: opacity 120ms ease, transform 150ms cubic-bezier(0.2, 0.9, 0.3, 1), visibility 0ms;
+  }
+
+  #tray-mockup-040 .tm-flyout[aria-hidden="true"] {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(8px) scale(0.985);
+    transition: opacity 95ms ease, transform 110ms ease-in, visibility 0ms 115ms;
+  }
+
+  /* 顶栏 */
+  #tray-mockup-040 .tm-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 14px 11px 16px;
+    border-bottom: 1px solid var(--tm-rule);
+    flex-shrink: 0;
+  }
+
+  #tray-mockup-040 .tm-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  #tray-mockup-040 .tm-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--tm-ink);
+  }
+
+  #tray-mockup-040 .tm-dial {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    position: relative;
+    border: 1.9px solid var(--tm-mint);
+    border-right-color: transparent;
+    border-radius: 50%;
+    transform: rotate(-34deg);
+  }
+
+  #tray-mockup-040 .tm-dial::after {
+    content: "";
+    position: absolute;
+    top: 5px;
+    left: 4.5px;
+    width: 7.5px;
+    height: 1.8px;
+    border-radius: 2px;
+    background: var(--tm-mint);
+    transform: rotate(-10deg);
+    transform-origin: 1px center;
+  }
+
+  #tray-mockup-040 .tm-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  #tray-mockup-040 .tm-sync-time {
+    font-size: 11px;
+    color: var(--tm-muted);
+    margin-right: 4px;
+    white-space: nowrap;
+  }
+
+  #tray-mockup-040 .tm-icon-btn {
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--tm-sub);
+    cursor: pointer;
+    padding: 0;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+
+  #tray-mockup-040 .tm-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--tm-ink);
+  }
+
+  #tray-mockup-040 .tm-icon-btn:active {
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  #tray-mockup-040 .tm-icon-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  #tray-mockup-040 .tm-icon-btn.spinning svg {
+    animation: tm-spin 650ms linear infinite;
+    color: var(--tm-mint);
+  }
+
+  @keyframes tm-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  /* 滚动列表区 */
+  #tray-mockup-040 .tm-list {
+    overflow-y: auto;
+    padding: 6px 8px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  #tray-mockup-040 .tm-list::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  #tray-mockup-040 .tm-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 99px;
+  }
+
+  /* 卡片与手风琴折叠 */
+  #tray-mockup-040 .tm-card {
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: rgba(255, 255, 255, 0.025);
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+
+  #tray-mockup-040 .tm-card[data-expanded="true"] {
+    background: rgba(255, 255, 255, 0.055);
+    border-color: rgba(255, 255, 255, 0.085);
+  }
+
+  #tray-mockup-040 .tm-card-summary {
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    padding: 10px 10px 10px 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: block;
+    transition: background 110ms ease;
+  }
+
+  #tray-mockup-040 .tm-card-summary:hover {
+    background: var(--tm-hover);
+  }
+
+  #tray-mockup-040 .tm-card[data-expanded="true"] .tm-card-summary:hover {
+    background: transparent;
+  }
+
+  #tray-mockup-040 .tm-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  #tray-mockup-040 .tm-name-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  #tray-mockup-040 .tm-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--tm-mint);
+    flex: 0 0 6px;
+  }
+
+  #tray-mockup-040 .tm-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tm-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #tray-mockup-040 .tm-subtag {
+    font-size: 11px;
+    color: var(--tm-muted);
+    white-space: nowrap;
+  }
+
+  #tray-mockup-040 .tm-right-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  #tray-mockup-040 .tm-amount {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--tm-ink);
+    letter-spacing: -0.01em;
+  }
+
+  #tray-mockup-040 .tm-chevron {
+    width: 14px;
+    height: 14px;
+    color: var(--tm-muted);
+    transition: transform 150ms ease, color 120ms ease;
+    flex-shrink: 0;
+  }
+
+  #tray-mockup-040 .tm-card[data-expanded="true"] .tm-chevron {
+    transform: rotate(180deg);
+    color: var(--tm-sub);
+  }
+
+  /* 进度条 */
+  #tray-mockup-040 .tm-meters {
+    margin-top: 8px;
+    display: grid;
+    gap: 6px;
+  }
+
+  #tray-mockup-040 .tm-meter {
+    display: grid;
+    grid-template-columns: 52px 1fr 34px;
+    align-items: center;
+    gap: 10px;
+  }
+
+  #tray-mockup-040 .tm-meter-label {
+    font-size: 12px;
+    color: var(--tm-sub);
+    white-space: nowrap;
+  }
+
+  #tray-mockup-040 .tm-track {
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.13);
+    overflow: hidden;
+  }
+
+  #tray-mockup-040 .tm-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--tm-mint);
+  }
+
+  #tray-mockup-040 .tm-fill.warn {
+    background: var(--tm-warn);
+  }
+
+  #tray-mockup-040 .tm-pct {
+    text-align: right;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--tm-ink);
+  }
+
+  #tray-mockup-040 .tm-footnote {
+    margin-top: 5px;
+    font-size: 11px;
+    color: var(--tm-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* 卡片内展开明细区 */
+  #tray-mockup-040 .tm-details {
+    display: none;
+    padding: 0 11px 10px;
+  }
+
+  #tray-mockup-040 .tm-card[data-expanded="true"] .tm-details {
+    display: block;
+  }
+
+  #tray-mockup-040 .tm-details-inner {
+    border-top: 1px solid var(--tm-rule);
+    padding-top: 8px;
+    display: grid;
+    gap: 5px;
+  }
+
+  #tray-mockup-040 .tm-kv {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+  }
+
+  #tray-mockup-040 .tm-k {
+    color: var(--tm-muted);
+  }
+
+  #tray-mockup-040 .tm-v {
+    color: var(--tm-sub);
+    text-align: right;
+  }
+
+  #tray-mockup-040 .tm-v.strong {
+    color: var(--tm-ink);
+    font-weight: 500;
+  }
+
+  #tray-mockup-040 .tm-ext-links {
+    margin-top: 3px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--tm-rule);
+    display: grid;
+    gap: 4px;
+  }
+
+  #tray-mockup-040 .tm-ext-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 7px;
+    margin: 0 -7px;
+    border-radius: 5px;
+    color: var(--tm-sub);
+    font-size: 12px;
+    text-decoration: none;
+    cursor: pointer;
+    border: 0;
+    background: transparent;
+    width: calc(100% + 14px);
+    font-family: inherit;
+    transition: background 110ms ease, color 110ms ease;
+  }
+
+  #tray-mockup-040 .tm-ext-link:hover {
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--tm-ink);
+  }
+
+  #tray-mockup-040 .tm-ext-action {
+    font-size: 11px;
+    color: var(--tm-mint);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  /* 轻提示条（点击外链或配置管理时的即时反馈） */
+  #tray-mockup-040 .tm-toast {
+    position: absolute;
+    left: 16px;
+    bottom: 14px;
+    padding: 7px 11px;
+    border-radius: 7px;
+    background: rgba(22, 26, 31, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    color: var(--tm-ink);
+    font-size: 12px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
+    opacity: 0;
+    transform: translateY(6px);
+    pointer-events: none;
+    transition: opacity 150ms ease, transform 150ms ease;
+  }
+
+  #tray-mockup-040 .tm-toast.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* 右键原生风格菜单 */
+  #tray-mockup-040 .tm-ctx-menu {
+    position: absolute;
+    right: 96px;
+    bottom: 8px;
+    width: 158px;
+    padding: 4px;
+    border-radius: 8px;
+    background: rgba(34, 38, 44, 0.92);
+    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(24px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+    display: none;
+    z-index: 20;
+  }
+
+  #tray-mockup-040 .tm-ctx-menu.open {
+    display: block;
+  }
+
+  #tray-mockup-040 .tm-ctx-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 9px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--tm-ink);
+    font: 12px/1.35 inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  #tray-mockup-040 .tm-ctx-item:hover {
+    background: rgba(255, 255, 255, 0.09);
+  }
+
+  #tray-mockup-040 .tm-ctx-sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--tm-rule);
+  }
+
+  #tray-mockup-040 .tm-check {
+    color: var(--tm-mint);
+    font-size: 12px;
+  }
+
+  /* Windows 11 任务栏 */
+  #tray-mockup-040 .tm-taskbar {
+    height: 46px;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    background: rgba(22, 27, 33, 0.82);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+    border-top: 1px solid rgba(255, 255, 255, 0.11);
+  }
+
+  #tray-mockup-040 .tm-sys {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 28px;
+    color: #dfe5ea;
+  }
+
+  #tray-mockup-040 .tm-sys svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  #tray-mockup-040 .tm-tray-btn {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+    transition: background 110ms ease, border-color 110ms ease;
+  }
+
+  #tray-mockup-040 .tm-tray-btn[aria-expanded="true"] {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  #tray-mockup-040 .tm-tray-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+  }
+
+  #tray-mockup-040 .tm-locale {
+    font-size: 12px;
+    color: #e4e9ed;
+    padding: 0 3px;
+  }
+
+  #tray-mockup-040 .tm-clock {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-size: 11px;
+    line-height: 1.25;
+    color: #eef2f5;
+    padding: 0 4px;
+  }
+</style>
+</head>
+<body>
+<div id="tray-mockup-040">
+  <div class="tm-wall" aria-hidden="true">
+    <div class="tm-ribbon"></div>
+    <div class="tm-ribbon r2"></div>
+    <div class="tm-ribbon r3"></div>
+  </div>
+
+  <div class="tm-desktop" id="tm-desktop">
+    <section class="tm-flyout" id="tm-flyout" aria-label="订阅用量" aria-hidden="false">
+      <header class="tm-header">
+        <div class="tm-brand">
+          <span class="tm-dial" aria-hidden="true"></span>
+          <h2 class="tm-title">订阅用量</h2>
+        </div>
+        <div class="tm-header-actions">
+          <span class="tm-sync-time" id="tm-sync-time">16:20 更新</span>
+          <button type="button" class="tm-icon-btn" id="tm-refresh-btn" title="立即刷新" aria-label="立即刷新">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
+            </svg>
+          </button>
+          <button type="button" class="tm-icon-btn" id="tm-manage-btn" title="配置管理" aria-label="配置管理">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="tm-list">
+        <!-- Codex：默认展开第一张卡片让细节一目了然，点击可折叠 -->
+        <article class="tm-card" data-expanded="true">
+          <button type="button" class="tm-card-summary" aria-expanded="true">
+            <div class="tm-row-head">
+              <div class="tm-name-wrap">
+                <span class="tm-dot"></span>
+                <span class="tm-name">Codex</span>
+                <span class="tm-subtag">主力号</span>
+              </div>
+              <div class="tm-right-group">
+                <span class="tm-subtag">剩余额度</span>
+                <svg class="tm-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </div>
+            </div>
+            <div class="tm-meters">
+              <div class="tm-meter">
+                <span class="tm-meter-label">5 小时</span>
+                <span class="tm-track"><i class="tm-fill" style="width: 72%"></i></span>
+                <span class="tm-pct">72%</span>
+              </div>
+              <div class="tm-meter">
+                <span class="tm-meter-label">本周</span>
+                <span class="tm-track"><i class="tm-fill warn" style="width: 34%"></i></span>
+                <span class="tm-pct">34%</span>
+              </div>
+            </div>
+          </button>
+          <div class="tm-details">
+            <div class="tm-details-inner">
+              <div class="tm-kv"><span class="tm-k">5 小时重置</span><span class="tm-v strong">今天 19:40</span></div>
+              <div class="tm-kv"><span class="tm-k">本周重置</span><span class="tm-v strong">周五 08:00</span></div>
+              <div class="tm-kv"><span class="tm-k">订阅套餐</span><span class="tm-v">Plus · $20 / 月</span></div>
+              <div class="tm-kv"><span class="tm-k">下次续费</span><span class="tm-v">2026-12-18</span></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- DeepSeek -->
+        <article class="tm-card" data-expanded="false">
+          <button type="button" class="tm-card-summary" aria-expanded="false">
+            <div class="tm-row-head">
+              <div class="tm-name-wrap">
+                <span class="tm-dot"></span>
+                <span class="tm-name">DeepSeek</span>
+                <span class="tm-subtag">主力 API</span>
+              </div>
+              <div class="tm-right-group">
+                <span class="tm-amount">¥28.64</span>
+                <svg class="tm-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </div>
+            </div>
+          </button>
+          <div class="tm-details">
+            <div class="tm-details-inner">
+              <div class="tm-kv"><span class="tm-k">充值余额</span><span class="tm-v strong">¥24.14</span></div>
+              <div class="tm-kv"><span class="tm-k">赠金余额</span><span class="tm-v">¥4.50</span></div>
+              <div class="tm-kv"><span class="tm-k">更新时间</span><span class="tm-v">16:20</span></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- MiMo -->
+        <article class="tm-card" data-expanded="false">
+          <button type="button" class="tm-card-summary" aria-expanded="false">
+            <div class="tm-row-head">
+              <div class="tm-name-wrap">
+                <span class="tm-dot"></span>
+                <span class="tm-name">MiMo</span>
+                <span class="tm-subtag">日常 SK</span>
+              </div>
+              <div class="tm-right-group">
+                <span class="tm-amount">¥16.80</span>
+                <svg class="tm-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </div>
+            </div>
+          </button>
+          <div class="tm-details">
+            <div class="tm-details-inner">
+              <div class="tm-kv"><span class="tm-k">现金余额</span><span class="tm-v strong">¥12.80</span></div>
+              <div class="tm-kv"><span class="tm-k">赠金余额</span><span class="tm-v">¥4.00</span></div>
+              <div class="tm-kv"><span class="tm-k">冻结金额</span><span class="tm-v">¥0.00</span></div>
+              <div class="tm-kv"><span class="tm-k">更新时间</span><span class="tm-v">16:20</span></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Google AI -->
+        <article class="tm-card" data-expanded="false">
+          <button type="button" class="tm-card-summary" aria-expanded="false">
+            <div class="tm-row-head">
+              <div class="tm-name-wrap">
+                <span class="tm-dot"></span>
+                <span class="tm-name">Google AI</span>
+                <span class="tm-subtag">Antigravity</span>
+              </div>
+              <div class="tm-right-group">
+                <span class="tm-subtag">快照 16:08</span>
+                <svg class="tm-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </div>
+            </div>
+            <div class="tm-meters">
+              <div class="tm-meter">
+                <span class="tm-meter-label">Gemini</span>
+                <span class="tm-track"><i class="tm-fill" style="width: 68%"></i></span>
+                <span class="tm-pct">68%</span>
+              </div>
+            </div>
+          </button>
+          <div class="tm-details">
+            <div class="tm-details-inner">
+              <div class="tm-kv"><span class="tm-k">Gemini 组重置</span><span class="tm-v strong">今天 21:00</span></div>
+              <div class="tm-kv"><span class="tm-k">数据来源</span><span class="tm-v">CLI 状态栏快照</span></div>
+              <div class="tm-kv"><span class="tm-k">快照接收时间</span><span class="tm-v">16:08</span></div>
+              <div class="tm-ext-links">
+                <button type="button" class="tm-ext-link" data-open="Google One AI 积分活动页">
+                  <span>Google One AI 积分</span>
+                  <span class="tm-ext-action">官方查看 ↗</span>
+                </button>
+                <button type="button" class="tm-ext-link" data-open="Gemini Apps 使用限额页">
+                  <span>Gemini Apps 用量</span>
+                  <span class="tm-ext-action">官方查看 ↗</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <div class="tm-ctx-menu" id="tm-ctx-menu" role="menu">
+      <button type="button" class="tm-ctx-item" data-act="refresh">立即刷新</button>
+      <button type="button" class="tm-ctx-item" data-act="manage">打开配置管理</button>
+      <div class="tm-ctx-sep"></div>
+      <button type="button" class="tm-ctx-item" data-act="autostart">
+        <span>开机自动启动</span>
+        <span class="tm-check" id="tm-autostart-mark">✓</span>
+      </button>
+      <div class="tm-ctx-sep"></div>
+      <button type="button" class="tm-ctx-item" data-act="quit">退出</button>
+    </div>
+
+    <div class="tm-toast" id="tm-toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <div class="tm-taskbar" role="group" aria-label="Windows 任务栏通知区域">
+    <span class="tm-sys" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+    </span>
+    <button type="button" class="tm-tray-btn" id="tm-tray-btn" aria-label="订阅用量" aria-expanded="true" title="左键展开/收起，右键菜单">
+      <span class="tm-dial" aria-hidden="true"></span>
+    </button>
+    <span class="tm-locale">中</span>
+    <span class="tm-sys" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+    </span>
+    <span class="tm-sys" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+    </span>
+    <span class="tm-sys" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="16" height="10" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/></svg>
+    </span>
+    <div class="tm-clock">
+      <span id="tm-clock-time">16:20</span>
+      <span>2026/12/2</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const root = document.getElementById('tray-mockup-040');
+  const flyout = root.querySelector('#tm-flyout');
+  const trayBtn = root.querySelector('#tm-tray-btn');
+  const ctxMenu = root.querySelector('#tm-ctx-menu');
+  const refreshBtn = root.querySelector('#tm-refresh-btn');
+  const manageBtn = root.querySelector('#tm-manage-btn');
+  const syncTime = root.querySelector('#tm-sync-time');
+  const toast = root.querySelector('#tm-toast');
+  const autoMark = root.querySelector('#tm-autostart-mark');
+
+  let toastTimer = null;
+  let autostartOn = true;
+
+  function showToast(text) {
+    toast.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+
+  function setFlyout(open) {
+    flyout.setAttribute('aria-hidden', String(!open));
+    trayBtn.setAttribute('aria-expanded', String(open));
+    if (open) ctxMenu.classList.remove('open');
+  }
+
+  function isFlyoutOpen() {
+    return trayBtn.getAttribute('aria-expanded') === 'true';
+  }
+
+  function triggerRefresh() {
+    if (refreshBtn.classList.contains('spinning')) return;
+    refreshBtn.classList.add('spinning');
+    setTimeout(() => {
+      refreshBtn.classList.remove('spinning');
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      syncTime.textContent = `${hh}:${mm} 更新`;
+      showToast('已更新最新余额与额度');
+    }, 650);
+  }
+
+  // 卡片点击折叠/展开明细
+  root.querySelectorAll('.tm-card-summary').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const card = btn.closest('.tm-card');
+      const next = card.getAttribute('data-expanded') !== 'true';
+      card.setAttribute('data-expanded', String(next));
+      btn.setAttribute('aria-expanded', String(next));
+    });
+  });
+
+  // 左键托盘展开/收起
+  trayBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setFlyout(!isFlyoutOpen());
+  });
+
+  // 右键托盘菜单
+  trayBtn.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setFlyout(false);
+    ctxMenu.classList.toggle('open');
+  });
+
+  refreshBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerRefresh();
+  });
+
+  manageBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    showToast('已在浏览器打开本地「配置管理」');
+  });
+
+  root.querySelectorAll('.tm-ext-link').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showToast(`已在浏览器打开：${btn.dataset.open}`);
+    });
+  });
+
+  ctxMenu.querySelectorAll('.tm-ctx-item').forEach(item => {
+    item.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const act = item.dataset.act;
+      ctxMenu.classList.remove('open');
+      if (act === 'refresh') {
+        setFlyout(true);
+        triggerRefresh();
+      } else if (act === 'manage') {
+        showToast('已在浏览器打开本地「配置管理」');
+      } else if (act === 'autostart') {
+        autostartOn = !autostartOn;
+        autoMark.textContent = autostartOn ? '✓' : '';
+        showToast(autostartOn ? '已开启开机自动启动' : '已关闭开机自动启动');
+      } else if (act === 'quit') {
+        setFlyout(false);
+        showToast('已退出托盘常驻进程');
+      }
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!flyout.contains(e.target) && !trayBtn.contains(e.target)) {
+      if (isFlyoutOpen()) setFlyout(false);
+    }
+    if (!ctxMenu.contains(e.target) && !trayBtn.contains(e.target)) {
+      ctxMenu.classList.remove('open');
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (isFlyoutOpen()) setFlyout(false);
+      ctxMenu.classList.remove('open');
+    }
+  });
+})();
+</script>
+</body>
+</html>

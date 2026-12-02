@@ -12,7 +12,7 @@ from deepseek_source import DeepSeekSource, Request, serve_deepseek
 from mimo_source import MiMoSource, serve_mimo
 from test_deepseek_balance import Browser, CNY, USD, balance, money, open_chrome, poll, run_dashboard, success_time
 from test_mimo_balance import MIMO_PATH, official_balance
-from test_subscription_admin_entry import ADMIN_PASSWORD, OVERVIEW, SETTINGS, observe, open_entry, sign_in, wait_for
+from test_subscription_admin_entry import OVERVIEW, SETTINGS, observe, open_entry, wait_for
 from test_subscription_deepseek_account import (
     ACCOUNT_NAME, CARD, NO_RESULT, SAVED_TIME, SEARCH, SECRET,
     add_account as add_deepseek, card_text, edit_account, expect_balance, refresh,
@@ -47,14 +47,13 @@ def dashboard(over_frozen: bool, tmp_path: Path) -> Iterator[tuple[Browser, str,
         run_dashboard(
             deepseek, tmp_path,
             QUOTA_STATE_FILE=str(tmp_path / "state.json"),
-            QUOTA_ADMIN_PASSWORD=ADMIN_PASSWORD,
             DEEPSEEK_API_KEY="", MIMO_API_KEY="", QUOTA_CODEX_ACCESS_TOKEN="",
             QUOTA_CODEX_BASE_URL="http://127.0.0.1:1", QUOTA_MIMO_BASE_URL=mimo.base_url,
         ) as origin,
         open_chrome(tmp_path) as browser,
     ):
         resize(browser, 1920, 1080)
-        sign_in(browser, origin, OVERVIEW)
+        open_entry(browser, origin, OVERVIEW)
         yield browser, origin, mimo, deepseek
 
 
@@ -81,7 +80,7 @@ def account_summaries(browser: Browser) -> list[tuple[str, str, str]]:
     )
     assert "exceptionDetails" not in result, "浏览器无法读取 GET /api/accounts"
     response = result["result"]["value"]
-    assert response["status"] == 200, f"登录后 GET /api/accounts 应可回读，实得 HTTP {response['status']}"
+    assert response["status"] == 200, f"GET /api/accounts 应可直接回读，实得 HTTP {response['status']}"
     assert all(secret not in response["text"] for secret in SECRETS), "GET /api/accounts 泄漏完整测试密钥"
     rows = json.loads(response["text"]).get("accounts")
     assert isinstance(rows, list), "GET /api/accounts 应返回账号列表"

@@ -5,15 +5,21 @@ import json
 from collections.abc import Callable
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler
+from os import getpid
 from typing import Any
 
 from . import accounts, codex_auth, scheduler, storage
-from .sources import codex, deepseek, mimo
+from .sources import codex, deepseek, google_snapshot, mimo
 from .sources.http import describe_query_error
+
+DASHBOARD_SERVICE = "quota-dashboard"
+DASHBOARD_VERSION = "0.4.0"
 
 __all__ = [
     "ROUTES",
+    "SOURCE_QUERY_ROUTES",
     "POST_ROUTES",
+    "serve_health",
     "serve_accounts",
     "serve_account_create",
     "serve_account_update",
@@ -27,6 +33,7 @@ __all__ = [
     "serve_deepseek_balance",
     "serve_mimo_balance",
     "serve_codex_usage",
+    "serve_google_snapshot",
     "describe_query_error",
 ]
 
@@ -59,6 +66,18 @@ def _send_json(handler: BaseHTTPRequestHandler, status: int, payload: dict[str, 
     handler.send_header("Content-Length", str(len(body)))
     handler.end_headers()
     handler.wfile.write(body)
+
+
+def serve_health(handler: BaseHTTPRequestHandler, port: int, identity: str) -> None:
+    """返回本机服务的进程身份，不读取账户或凭据。"""
+    _send_json(handler, 200, {
+        "service": DASHBOARD_SERVICE,
+        "version": DASHBOARD_VERSION,
+        "status": "ok",
+        "port": port,
+        "pid": getpid(),
+        "identity": identity,
+    })
 
 
 def _serve_source_query(
@@ -117,6 +136,11 @@ def serve_codex_usage(handler: BaseHTTPRequestHandler) -> None:
     )
 
 
+def serve_google_snapshot(handler: BaseHTTPRequestHandler) -> None:
+    """GET /api/google/snapshot：读取最近一次官方状态栏回调。"""
+    _send_json(handler, 200, google_snapshot.read_snapshot())
+
+
 def public_account(account: dict[str, Any]) -> dict[str, Any]:
     """账号记录的页面投影：只保留可见字段，凭据不离开服务端。"""
     return {key: account[key] for key in ACCOUNT_PUBLIC_FIELDS if key in account}
@@ -156,17 +180,21 @@ def _read_json_body(handler: BaseHTTPRequestHandler) -> dict[str, Any]:
 
 
 def serve_account_create(handler: BaseHTTPRequestHandler) -> None:
-    """POST /api/accounts：新增账号（密钥平台先验证后保存，Codex 无需密钥）。"""
+    """POST /api/accounts：新增账号，支持 Codex 本机绑定或设备码授权。"""
     try:
         payload = _read_json_body(handler)
         provider = str(payload.get("provider") or "").strip()
         name = str(payload.get("name") or "").strip()
         key = str(payload.get("key") or "").strip()
-        if not name:
-            raise accounts.AccountError("请填写账号名称。")
-        if provider not in accounts.DEVICE_PROVIDERS and not key:
-            raise accounts.AccountError("请填写密钥。")
-        account = accounts.create_account(provider, name, key, _metadata_from(payload))
+        metadata = _metadata_from(payload)
+        if provider == "codex" and payload.get("connection_method") == "local":
+            account = accounts.bind_local_codex(name, metadata)
+        else:
+            if not name:
+                raise accounts.AccountError("请填写账号名称。")
+            if provider not in accounts.DEVICE_PROVIDERS and not key:
+                raise accounts.AccountError("请填写密钥。")
+            account = accounts.create_account(provider, name, key, metadata)
     except accounts.AccountError as error:
         _send_json(handler, 400, {"status": "error", "error": str(error)})
         return
@@ -317,11 +345,16 @@ def serve_refresh_interval(handler: BaseHTTPRequestHandler) -> None:
     _send_json(handler, 200, {"status": "ok", "refresh_interval_minutes": minutes})
 
 
-ROUTES: dict[str, Callable[[BaseHTTPRequestHandler], None]] = {
+SOURCE_QUERY_ROUTES: dict[str, Callable[[BaseHTTPRequestHandler], None]] = {
     "/api/sources/deepseek/balance": serve_deepseek_balance,
     "/api/sources/mimo/balance": serve_mimo_balance,
     "/api/sources/codex/balance": serve_codex_usage,
+}
+
+ROUTES: dict[str, Callable[[BaseHTTPRequestHandler], None]] = {
+    **SOURCE_QUERY_ROUTES,
     "/api/accounts": serve_accounts,
+    "/api/google/snapshot": serve_google_snapshot,
     "/api/settings": serve_settings,
 }
 

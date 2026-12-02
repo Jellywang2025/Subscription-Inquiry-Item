@@ -64,11 +64,24 @@ def test_is_dashboard_running_false_for_free_port() -> None:
     assert not launcher.is_dashboard_running(free_port())
 
 
+def test_dashboard_port_cannot_be_bound_twice(running_dashboard: tuple[ThreadingHTTPServer, int]) -> None:
+    _, port = running_dashboard
+    with pytest.raises(OSError):
+        create_server(port).server_close()
+    assert launcher.is_dashboard_running(port)
+
+
 def test_is_dashboard_running_false_for_foreign_http_server() -> None:
+    class ForeignPage(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            body = "<title>订阅管理</title>".encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
     port = free_port()
-    foreign = ThreadingHTTPServer(
-        ("127.0.0.1", port), partial(BaseHTTPRequestHandler)
-    )
+    foreign = ThreadingHTTPServer(("127.0.0.1", port), ForeignPage)
     with foreign, serve_in_thread(foreign):
         assert not launcher.is_dashboard_running(port)
 

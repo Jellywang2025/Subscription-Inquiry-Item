@@ -1,28 +1,25 @@
-"""工单 01 实现侧用例：登录保护、回跳、会话与 API 门禁。"""
+"""工单 01 实现侧用例：回环 HTTP 安全边界与保留的 API 行为。"""
 
 from __future__ import annotations
 
 import http.client
+import json
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
 
 import pytest
-from conftest import free_port, serve_in_thread
+from conftest import serve_in_thread
 
-from quota_dashboard import auth
 from quota_dashboard.server import create_server
-
-ADMIN_PASSWORD = "impl-admin-password"
 
 
 @pytest.fixture
-def protected_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[int, str]]:
-    monkeypatch.setenv(auth.PASSWORD_VARIABLE, ADMIN_PASSWORD)
-    port = free_port()
-    httpd = create_server(port)
-    with httpd, serve_in_thread(httpd):
-        yield port, f"http://127.0.0.1:{port}"
+def local_server() -> Iterator[tuple[int, str]]:
+    with create_server(0) as httpd, serve_in_thread(httpd):
+        host, port = httpd.server_address[:2]
+        assert host == "127.0.0.1"
+        yield port, f"http://{host}:{port}"
 
 
 def request(
@@ -42,176 +39,19 @@ def request(
         connection.close()
 
 
-def login(port: int, password: str, next_path: str = "/") -> tuple[int, dict[str, str], bytes]:
-    form = urlencode({"password": password, "next": next_path}).encode("utf-8")
-    return request(
-        port,
-        "POST",
-        "/login",
-        body=form,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-    )
-
-
-def session_cookie(headers: dict[str, str]) -> str:
-    set_cookie = headers.get("set-cookie", "")
-    assert set_cookie, "登录成功应返回 Set-Cookie"
-    cookie = set_cookie.split(";")[0]
-    name, _, value = cookie.partition("=")
-    assert name == auth.SESSION_COOKIE
-    return f"{name}={value}"
-
-
-@pytest.mark.parametrize(
-    "path",
-    ["/", "/?view=settings", "/?platform=deepseek&q=%E9%9D%92%E5%B2%9A", "/api/accounts"],
-)
-def test_unauthenticated_requests_redirect_to_login(
-    protected_server: tuple[int, str], path: str
-) -> None:
-    port, _ = protected_server
-    status, headers, _ = request(port, "GET", path)
-    assert status == 302, f"{path} 未登录应重定向登录页"
-    location = headers["location"]
-    assert location.startswith("/login?next="), location
-    assert "quota_session" not in headers.get("set-cookie", "")
-
-
-def test_redirect_preserves_full_target_url(protected_server: tuple[int, str]) -> None:
-    port, _ = protected_server
-    status, headers, _ = request(port, "GET", "/?view=settings&platform=deepseek&q=a%2Bb")
-    assert status == 302
-    from urllib.parse import parse_qs, unquote
-
-    next_value = unquote(headers["location"].split("next=", 1)[1])
-    assert next_value == "/?view=settings&platform=deepseek&q=a%2Bb"
-    assert parse_qs(urlsplit_query(next_value)) == {
-        "view": ["settings"],
-        "platform": ["deepseek"],
-        "q": ["a+b"],
-    }
-
-
-def urlsplit_query(url: str) -> str:
-    from urllib.parse import urlsplit
-
-    return urlsplit(url).query
-
-
-def test_login_page_serves_without_session(protected_server: tuple[int, str]) -> None:
-    port, _ = protected_server
-    status, _, body = request(port, "GET", "/login")
-    assert status == 200
-    page = body.decode("utf-8")
-    assert 'type="password"' in page
-    assert "订阅总览" not in page
-    assert "配置管理" not in page
-
-
-def test_login_page_round_trips_next_target(protected_server: tuple[int, str]) -> None:
-    port, _ = protected_server
-    status, _, body = request(
-        port, "GET", "/login?next=%2F%3Fview%3Dsettings%26platform%3Ddeepseek"
-    )
-    assert status == 200
-    page = body.decode("utf-8")
-    assert 'name="next" value="/?view=settings&amp;platform=deepseek"' in page
-
-
-def test_login_rejects_wrong_password(protected_server: tuple[int, str]) -> None:
-    port, _ = protected_server
-    status, _, body = login(port, "wrong-password")
-    assert status == 200
-    assert "口令不正确" in body.decode("utf-8")
-
-
-def test_login_failure_keeps_next_target(protected_server: tuple[int, str]) -> None:
-    port, _ = protected_server
-    status, _, body = login(port, "wrong-password", next_path="/?view=settings&platform=deepseek")
-    assert status == 200
-    page = body.decode("utf-8")
-    assert 'name="next" value="/?view=settings&amp;platform=deepseek"' in page
-
-
-def test_login_redirect_encodes_non_ascii_target(protected_server: tuple[int, str]) -> None:
-    port, _ = protected_server
-    # 回跳目标经表单解码后含中文时，Location 头必须重新百分号编码而非原样写出。
-    status, headers, _ = login(port, ADMIN_PASSWORD, next_path="/?q=青岚")
-    assert status == 302
-    assert headers["location"] == "/?q=%E9%9D%92%E5%B2%9A"
-
-
-def test_head_request_requires_session(protected_server: tuple[int, str]) -> None:
-    port, _ = protected_server
-    status, headers, _ = request(port, "HEAD", "/")
-    assert status == 302
-    assert headers["location"].startswith("/login?next=")
-
-
-def test_login_rejects_when_password_unconfigured(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv(auth.PASSWORD_VARIABLE, raising=False)
-    port = free_port()
-    httpd = create_server(port)
-    with httpd, serve_in_thread(httpd):
-        status, _, body = login(port, "any-password")
-        assert status == 200
-        assert "口令不正确" in body.decode("utf-8")
-
-
-def test_login_success_sets_cookie_and_redirects_to_next(
-    protected_server: tuple[int, str],
-) -> None:
-    port, _ = protected_server
-    status, headers, _ = login(port, ADMIN_PASSWORD, next_path="/?view=settings")
-    assert status == 302
-    assert headers["location"] == "/?view=settings"
-    cookie = session_cookie(headers)
-    assert "httponly" in headers["set-cookie"].lower()
-
-    status, _, body = request(port, "GET", "/?view=settings", headers={"Cookie": cookie})
-    assert status == 200
-    assert "订阅管理" in body.decode("utf-8")
-
-
-@pytest.mark.parametrize("next_path", ["//evil.example/", "https://evil.example/"])
-def test_login_sanitizes_non_local_next(
-    protected_server: tuple[int, str], next_path: str
-) -> None:
-    port, _ = protected_server
-    status, headers, _ = login(port, ADMIN_PASSWORD, next_path=next_path)
-    assert status == 302
-    assert headers["location"] == "/"
-
-
-def test_login_page_redirects_authenticated_visitor_home(
-    protected_server: tuple[int, str],
-) -> None:
-    port, _ = protected_server
-    _, headers, _ = login(port, ADMIN_PASSWORD)
-    cookie = session_cookie(headers)
-    status, headers, _ = request(port, "GET", "/login", headers={"Cookie": cookie})
-    assert status == 302
-    assert headers["location"] == "/"
-
-
-def test_static_assets_serve_without_session(protected_server: tuple[int, str]) -> None:
-    port, _ = protected_server
+def test_static_assets_serve_directly(local_server: tuple[int, str]) -> None:
+    port, _ = local_server
     status, _, _ = request(port, "GET", "/styles.css")
     assert status == 200
     status, _, _ = request(port, "GET", "/app.js")
     assert status == 200
 
 
-def test_accounts_api_requires_session(protected_server: tuple[int, str]) -> None:
-    port, _ = protected_server
-    _, headers, _ = login(port, ADMIN_PASSWORD)
-    cookie = session_cookie(headers)
+def test_accounts_api_serves_empty_accounts(local_server: tuple[int, str]) -> None:
+    port, _ = local_server
 
-    status, _, body = request(port, "GET", "/api/accounts", headers={"Cookie": cookie})
+    status, _, body = request(port, "GET", "/api/accounts")
     assert status == 200
-    import json
 
     payload: dict[str, Any] = json.loads(body.decode("utf-8"))
     assert payload["status"] == "ok"
@@ -219,9 +59,8 @@ def test_accounts_api_requires_session(protected_server: tuple[int, str]) -> Non
 
 
 def test_accounts_api_hides_credentials(
-    protected_server: tuple[int, str], monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+    local_server: tuple[int, str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    import json
 
     state_file = tmp_path / "state.json"
     state_file.write_text(
@@ -243,11 +82,9 @@ def test_accounts_api_hides_credentials(
         encoding="utf-8",
     )
     monkeypatch.setenv("QUOTA_STATE_FILE", str(state_file))
-    port, _ = protected_server
-    _, headers, _ = login(port, ADMIN_PASSWORD)
-    cookie = session_cookie(headers)
+    port, _ = local_server
 
-    status, _, body = request(port, "GET", "/api/accounts", headers={"Cookie": cookie})
+    status, _, body = request(port, "GET", "/api/accounts")
     assert status == 200
     text = body.decode("utf-8")
     payload: dict[str, Any] = json.loads(text)
@@ -259,23 +96,126 @@ def test_accounts_api_hides_credentials(
 
 
 def test_account_create_rejects_missing_fields(
-    protected_server: tuple[int, str],
+    local_server: tuple[int, str],
 ) -> None:
-    port, _ = protected_server
-    _, headers, _ = login(port, ADMIN_PASSWORD)
-    cookie = session_cookie(headers)
+    port, _ = local_server
     status, _, body = request(
         port,
         "POST",
         "/api/accounts",
         body=b"{}",
-        headers={"Cookie": cookie, "Content-Type": "application/json"},
+        headers={"Content-Type": "application/json"},
     )
     assert status == 400
     assert "请填写账号名称" in body.decode("utf-8")
 
 
-def test_unknown_post_returns_not_found(protected_server: tuple[int, str]) -> None:
-    port, _ = protected_server
+def test_unknown_post_returns_not_found(local_server: tuple[int, str]) -> None:
+    port, _ = local_server
     status, _, _ = request(port, "POST", "/api/nothing")
     assert status == 404
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost:{port}", "LOCALHOST"])
+def test_allows_loopback_host(local_server: tuple[int, str], host: str) -> None:
+    port, _ = local_server
+    assert request(port, "HEAD", "/", headers={"Host": host.format(port=port)})[0] == 200
+
+
+@pytest.mark.parametrize(
+    ("method", "host"),
+    [("GET", ""), ("GET", "localhost."), ("HEAD", "localhost:65536"),
+     ("GET", "user@localhost"), ("OPTIONS", "[::1]x")],
+)
+def test_rejects_invalid_host_before_dispatch(
+    local_server: tuple[int, str], method: str, host: str,
+) -> None:
+    port, _ = local_server
+    assert request(port, method, "/styles.css", headers={"Host": host})[0] == 403
+
+
+def test_rejects_duplicate_host(local_server: tuple[int, str]) -> None:
+    port, _ = local_server
+    assert request(port, "GET", "/", headers={"Host": "localhost", "host": "localhost"})[0] == 403
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        pytest.param("GET", "/api/settings", None, id="read"),
+        pytest.param("POST", "/api/settings/refresh-interval", b'{"minutes":30}', id="write"),
+    ],
+)
+def test_rejects_ipv6_loopback_host_without_changing_state(
+    local_server: tuple[int, str], method: str, path: str, body: bytes | None, isolated_state_file: Path,
+) -> None:
+    port, _ = local_server
+    before = b'{"settings":{"refresh_interval_minutes":15}}'
+    isolated_state_file.write_bytes(before)
+    headers = {"Host": f"[::1]:{port}"}
+    status, _, _ = request(port, method, path, body=body, headers=headers)
+    assert (status, isolated_state_file.read_bytes()) == (403, before)
+
+
+@pytest.mark.parametrize(
+    "sources",
+    [
+        {"Origin": "null"},
+        {"Origin": ""},
+        {"Origin": "https://127.0.0.1:{port}"},
+        {"Origin": "http://localhost:{port}"},
+        {"Origin": "{origin}/"},
+        {"Origin": "{origin}", "origin": "{origin}"},
+        {"Origin": "{origin}", "Referer": "http://127.0.0.1:1/"},
+        {"Origin": "http://localhost:{port}", "Referer": "{origin}/"},
+        {"Referer": "{origin}/#fragment"},
+        {"Referer": "{origin}/?q=%ZZ"},
+        {"Referer": "/?view=settings"},
+    ],
+)
+def test_rejects_invalid_write_sources_without_saving(
+    local_server: tuple[int, str], sources: dict[str, str], isolated_state_file: Path,
+) -> None:
+    port, origin = local_server
+    before = b'{"settings":{"refresh_interval_minutes":15}}'
+    isolated_state_file.write_bytes(before)
+    headers = {name: value.format(port=port, origin=origin) for name, value in sources.items()}
+    status, _, _ = request(port, "POST", "/api/settings/refresh-interval", b'{"minutes":30}', headers)
+    assert status == 403
+    assert isolated_state_file.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("host", "sources"),
+    [
+        ("localhost:{port}", {"Referer": "http://LOCALHOST:{port}/?q=%E9%9D%92&view=settings"}),
+        ("127.0.0.1:{port}", {"Origin": "http://127.0.0.1:{port}", "Referer": "http://127.0.0.1:{port}/"}),
+        ("localhost", {"Origin": "http://localhost:80"}),
+    ],
+)
+def test_allows_same_origin_writes(
+    local_server: tuple[int, str], host: str, sources: dict[str, str],
+) -> None:
+    port, _ = local_server
+    headers = {"Host": host.format(port=port), **{name: value.format(port=port) for name, value in sources.items()}}
+    status, _, _ = request(port, "POST", "/api/settings/refresh-interval", b'{"minutes":30}', headers)
+    assert status == 200
+
+
+@pytest.mark.parametrize("method", ["DELETE", "PUT", "PATCH"])
+def test_checks_write_methods_before_route_dispatch(local_server: tuple[int, str], method: str) -> None:
+    port, _ = local_server
+    assert request(port, method, "/api/unknown", headers={"Origin": "null"})[0] == 403
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{"Referer": "https://example.test/"}, {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}],
+)
+@pytest.mark.parametrize("provider", ["codex", "deepseek", "mimo"])
+def test_source_queries_reject_cross_origin_navigation(
+    local_server: tuple[int, str], provider: str, headers: dict[str, str], isolated_state_file: Path,
+) -> None:
+    port, _ = local_server
+    assert request(port, "GET", f"/api/sources/{provider}/balance", headers=headers)[0] == 403
+    assert not isolated_state_file.exists()

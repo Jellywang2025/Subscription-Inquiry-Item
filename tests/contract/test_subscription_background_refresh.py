@@ -13,7 +13,7 @@ import pytest
 
 from deepseek_source import BALANCE_PATH, BalanceReply, DeepSeekSource, Request, serve_deepseek
 from test_deepseek_balance import Browser, open_chrome, run_dashboard
-from test_subscription_admin_entry import ADMIN_PASSWORD, OVERVIEW, SETTINGS, observe, sign_in, wait_for
+from test_subscription_admin_entry import OVERVIEW, SETTINGS, observe, open_entry, wait_for
 from test_subscription_codex_second_account import by_name, cross_timestamp_tick, updated_at
 from test_subscription_deepseek_account import SEARCH, add_account, card_text, reply, resize, settings, type_into, view
 from test_subscription_refresh_recovery import KEY_A, KEY_B, NAME_A, NAME_B, UNAVAILABLE, UPSTREAM_503, cny, successful_card
@@ -42,7 +42,7 @@ def serve(source: DeepSeekSource, directory: Path, state_file: Path) -> Iterator
     directory.mkdir()
     with run_dashboard(
         source, directory,
-        QUOTA_STATE_FILE=str(state_file), QUOTA_ADMIN_PASSWORD=ADMIN_PASSWORD,
+        QUOTA_STATE_FILE=str(state_file),
         QUOTA_REFRESH_TEST_SECONDS_PER_MINUTE=str(SECONDS_PER_TEST_MINUTE),
         DEEPSEEK_API_KEY="", MIMO_API_KEY="", QUOTA_CODEX_ACCESS_TOKEN="",
         QUOTA_CODEX_BASE_URL=UNAVAILABLE, QUOTA_MIMO_BASE_URL=UNAVAILABLE,
@@ -56,7 +56,7 @@ def browser_session(directory: Path, url: str, page: str = OVERVIEW) -> Iterator
     directory.mkdir()
     with open_chrome(directory) as browser:
         resize(browser, 1920, 1080)
-        sign_in(browser, url, page)
+        open_entry(browser, url, page)
         yield browser
 
 
@@ -83,19 +83,15 @@ def change_interval(browser: Browser, minutes: int) -> None:
 
 
 def account_reader(browser: Browser, origin: str) -> ReadAccounts:
-    # Retain the authenticated session for read-only API observations after Chrome exits.
-    cookies = browser.call("Network.getCookies", urls=[origin])["cookies"]
-    assert cookies, "管理员登录后应有服务端会话"
-    cookie = "; ".join(f"{item['name']}={item['value']}" for item in cookies)
     opener = build_opener(ProxyHandler({}))
 
     def read_accounts() -> AccountRows:
-        request = HttpRequest(f"{origin}api/accounts", headers={"Cookie": cookie, "Cache-Control": "no-cache"})
+        request = HttpRequest(f"{origin}api/accounts", headers={"Cache-Control": "no-cache"})
         with opener.open(request, timeout=4) as response:
             assert response.status == 200, f"账号回读应返回 HTTP 200，实得 {response.status}"
             return {row["name"]: row for row in json.load(response)["accounts"]}
 
-    assert set(read_accounts()) == set(by_name(browser)), "关页前独立 HTTP 会话应能读到相同的账号列表"
+    assert set(read_accounts()) == set(by_name(browser)), "关页前独立 HTTP 请求应能读到相同的账号列表"
     return read_accounts
 
 
