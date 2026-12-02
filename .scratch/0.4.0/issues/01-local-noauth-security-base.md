@@ -5,6 +5,7 @@
 - 验收编号 `AC-10`（纯本机免登录、同源安全边界与旧数据兼容），同步退役 `AC-01`，适配 `AC-02` 至 `AC-08` 免登录直达
 - 直接依赖 无（可立即启动）
 - 初始状态 `ready-for-agent`
+- 交付状态 `verified-for-merge`（2026-12-02 固定候选 `d50b503` 经 `Codex ultra` 独立复验 PASS）
 
 ## 范围与文件所有权边界
 
@@ -30,11 +31,13 @@
 
 ## 通过条件
 
-- [ ] 直接访问 `/`、配置管理与 `/api/*` 无需密码登录，不再 302 跳转至 `/login`，页面不再出现登录页与退出登录入口。
-- [ ] 非回环 `Host` 或携带跨站 `Origin` / `Referer` 的写请求（POST / DELETE）均被拒绝（`403`），本机状态文件未被篡改；同源本机回环请求及无 `Origin` 的本机工具请求行为符合安全边界。
-- [ ] 预置包含 DeepSeek、MiMo、Codex 与自定义刷新间隔的 `0.2.0` `state.json`，服务启动后完整回读全部账号、历史缓存与刷新间隔。
-- [ ] `AC-02` 至 `AC-08` 全部业务行为在本机免登录下保持通过，统一入口 `pwsh -NoProfile -File scripts/test.ps1` 全绿。
+- [x] 直接访问 `/`、配置管理与 `/api/*` 无需密码登录，不再 302 跳转至 `/login`，页面不再出现登录页与退出登录入口。
+- [x] 非回环 `Host` 或携带跨站 `Origin` / `Referer` 的写请求（POST / DELETE）均被拒绝（`403`），本机状态文件未被篡改；同源本机回环请求及无 `Origin` 的本机工具请求行为符合安全边界。
+- [x] 预置包含 DeepSeek、MiMo、Codex 与自定义刷新间隔的 `0.2.0` `state.json`，服务启动后完整回读全部账号、历史缓存与刷新间隔。
+- [x] `AC-02` 至 `AC-08` 全部业务行为在本机免登录下保持通过，统一入口 `pwsh -NoProfile -File scripts/test.ps1` 全绿。
 
 ## 交付回执
 
-- **红灯**：基线 `f2abc30`（子会话 `t01-red-noauth`，`Codex ultra`），结论 **`RED_READY`**。新增 `tests/contract/test_local_noauth_security.py`（`pyright` 退出 0；隔离 `pytest` 退出 1，32 fail / 0 pass / 0 skip / 0 error，全部按预期因 `/login` 302 门禁与缺失 403 跨站拦截而失败）。已确认未改动任何生产文件与既有测试。
+- **红灯**：基线 `f2abc30`（子会话 `t01-red-noauth`，`Codex ultra`），结论 **`RED_READY`**。新增 `tests/contract/test_local_noauth_security.py`（`pyright` 退出 0；隔离 `pytest` 退出 1，32 fail / 0 pass / 0 skip / 0 error）。红灯交接 SHA：`d4d9de9`。
+- **编码与 OCR**：子会话 `t01-impl-noauth`（`Codex xhigh`），首版提交 `c799c40`（`scripts/test.ps1` 210 pass / 36 skip / 0 fail；OCR v1.14.3 `deepseek-flash` 覆盖 24/24 文件、处置 2 条低风险发现后复扫零发现）；首轮 `Codex ultra` 独立验收（`t01-verify-noauth`）检出 `[::1]` 超出工单 IPv4 Host 白名单并判 `FAIL`；唤醒原编码子会话提交修复 `d50b503`（收紧白名单为 `127.0.0.1` 与 `localhost`，补齐 IPv6 403 回归测试；`scripts/test.ps1` 211 pass / 36 skip / 0 fail；OCR 复扫 `c799c40..d50b503` 零发现）。
+- **独立复验**：固定候选 `d50b50369e0d392b08552abc221d06b0e97078a6` 在全新干净 worktree（`t01-verify-r2`，`Codex ultra`）复验，结论 **`PASS`**。`git diff d4d9de9..d50b503 -- tests/contract/test_local_noauth_security.py` 为空；`scripts/test.ps1 -TempRoot .tmp` 退出 0（211 pass / 36 skip / 0 fail）；定向复跑 `AC-10` 32/32、`test_route_protection.py` 42/42 全通过；工作树零残留。

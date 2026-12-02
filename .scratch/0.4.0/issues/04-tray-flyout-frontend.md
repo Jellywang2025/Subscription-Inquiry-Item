@@ -4,7 +4,7 @@
 - 规格基线 [个人订阅管理系统统一 Spec](../../../spec/implement/subscription-management.md)，提交 `beaede50d244a9e95665d4c151662fd8e8cdcac3`
 - 验收编号 `AC-13`（`/tray` 双主题毛玻璃浮窗、卡片折叠展开明细、立即刷新与超高滚动）
 - 直接依赖 [01 本机免登录底座、同源安全边界与旧数据兼容](01-local-noauth-security-base.md)（可与 02、03 并行开发，并统一对齐 Codex 与 Google 快照展示字段）
-- 初始状态 `等待前置票 01 验收`
+- 初始状态 `ready-for-agent`（前置票 01 候选 `d50b503` 已独立验收 PASS）
 
 ## 范围与文件所有权边界
 
