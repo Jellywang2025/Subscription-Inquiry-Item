@@ -20,7 +20,9 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        bool controlled = Array.IndexOf(args, "--callbacks-only") >= 0
+        // 自启回归需要按注册表原样启动无参命令，仍须通过回调模式的隔离校验。
+        bool testStartup = args.Length == 0 && Environment.GetEnvironmentVariable("QUOTA_TRAY_TEST_CALLBACKS_ONLY") == "1";
+        bool controlled = testStartup || Array.IndexOf(args, "--callbacks-only") >= 0
             || (args.Length > 0 && args[0] == "--self-test");
         try
         {
@@ -34,11 +36,11 @@ internal static class Program
 
             if (args.Length == 1 && args[0] == "--help")
             {
-                MessageBox.Show("QuotaTray.exe [--python Python解释器路径] [--port 端口] [--solid]", Title);
+                MessageBox.Show("QuotaTray.exe [--repo-root 仓库绝对路径] [--python Python解释器路径] [--port 端口] [--solid]", Title);
                 return 0;
             }
 
-            var options = HostOptions.Parse(args);
+            var options = HostOptions.Parse(args, testStartup);
             NativeMethods.EnablePerMonitorDpi();
             Application.EnableVisualStyles();
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
@@ -145,14 +147,15 @@ internal static class Program
 internal sealed class HostOptions
 {
     internal int Port;
+    internal string RepoRoot;
     internal string Python;
     internal bool Controlled;
     internal bool ForceSolid;
     internal string InstanceSuffix;
 
-    internal static HostOptions Parse(string[] args)
+    internal static HostOptions Parse(string[] args, bool testStartup)
     {
-        var options = new HostOptions { InstanceSuffix = "" };
+        var options = new HostOptions { InstanceSuffix = "", Controlled = testStartup };
         for (int index = 0; index < args.Length; index++)
         {
             switch (args[index])
@@ -163,6 +166,11 @@ internal sealed class HostOptions
                         CultureInfo.InvariantCulture, out port) || port > 65535)
                         throw new ArgumentException("端口必须在 0 至 65535 之间。");
                     options.Port = port;
+                    break;
+                case "--repo-root":
+                    if (++index == args.Length || string.IsNullOrWhiteSpace(args[index]))
+                        throw new ArgumentException("请提供仓库根目录的绝对路径。");
+                    options.RepoRoot = args[index];
                     break;
                 case "--python":
                     if (++index == args.Length || string.IsNullOrWhiteSpace(args[index]))

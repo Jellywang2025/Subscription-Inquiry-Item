@@ -54,4 +54,8 @@ $sources = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File | Sor
 & $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$exe" "/r:$core" `
     /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll @sources
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+@{ repo_root = $repoRoot } | ConvertTo-Json -Compress |
+    Set-Content -LiteralPath (Join-Path $outputPath 'QuotaTray.runtime.json') -Encoding utf8
 Write-Output $exe

@@ -19,7 +19,7 @@ internal sealed class TrayBackend : IDisposable
 
     internal async Task StartAsync(HostOptions options)
     {
-        string root = FindProject();
+        string root = FindProject(options.RepoRoot);
         string python = options.Python;
         if (python == null)
         {
@@ -133,17 +133,43 @@ internal sealed class TrayBackend : IDisposable
         return request;
     }
 
-    private static string FindProject()
+    private static string FindProject(string explicitRoot)
     {
-        for (var directory = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
-            directory != null; directory = directory.Parent)
+        string configuredRoot = explicitRoot ?? Environment.GetEnvironmentVariable("QUOTA_TRAY_REPO_ROOT");
+        if (!string.IsNullOrWhiteSpace(configuredRoot))
         {
-            if (File.Exists(Path.Combine(directory.FullName, "quota_dashboard", "__main__.py")))
-                return directory.FullName;
+            if (IsAbsoluteProject(configuredRoot)) return Path.GetFullPath(configuredRoot);
+            throw new DirectoryNotFoundException("指定的仓库根目录必须为绝对路径，且包含 quota_dashboard/__main__.py。");
         }
+
+        string executableDirectory = AppDomain.CurrentDomain.BaseDirectory;
+        for (var directory = new DirectoryInfo(executableDirectory); directory != null; directory = directory.Parent)
+            if (ContainsProject(directory.FullName)) return directory.FullName;
+
         string current = Environment.CurrentDirectory;
-        if (File.Exists(Path.Combine(current, "quota_dashboard", "__main__.py"))) return current;
-        throw new DirectoryNotFoundException("找不到 quota_dashboard。请从项目根目录运行，或使用 native\\.build 中的宿主。");
+        if (ContainsProject(current)) return current;
+
+        string runtimeConfig = Path.Combine(executableDirectory, "QuotaTray.runtime.json");
+        if (File.Exists(runtimeConfig))
+        {
+            var settings = Program.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(runtimeConfig));
+            object value;
+            if (settings != null && settings.TryGetValue("repo_root", out value) && IsAbsoluteProject(value as string))
+                return Path.GetFullPath((string)value);
+        }
+
+        throw new DirectoryNotFoundException("找不到 quota_dashboard。请重新构建以生成有效的 QuotaTray.runtime.json。");
+    }
+
+    private static bool ContainsProject(string root)
+    {
+        return File.Exists(Path.Combine(root, "quota_dashboard", "__main__.py"));
+    }
+
+    private static bool IsAbsoluteProject(string root)
+    {
+        // 排除 C:folder 和 \folder 这类仍依赖进程工作目录的 Windows 路径。
+        return !string.IsNullOrWhiteSpace(root) && Path.GetPathRoot(root).Length >= 3 && ContainsProject(root);
     }
 
     public void Dispose()
